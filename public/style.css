@@ -137,6 +137,13 @@ details.howto summary,.log summary{min-height:44px;display:flex;align-items:cent
 @keyframes fxPulse{50%{transform:scale(1.08)}}
 .rack{display:flex;gap:6px;padding:14px 12px 6px}
 .rackwrap{overflow-x:auto;overscroll-behavior-x:contain}
+/* 折り返す並び：左上から右下へ小さい順 */
+.rack.wrap{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,var(--cw,64px)));gap:14px 6px;justify-content:start}
+.rack.wrap .tile{max-width:none;min-width:0;width:100%}
+.m-game .rack.wrap,.res-seat .rack.wrap{grid-template-columns:repeat(var(--cols),minmax(0,1fr));justify-content:stretch}
+.m-game .rack.wrap .tile,.res-seat .rack.wrap .tile{flex:none}
+/* PC の左右の席が長いときは2列 */
+.p-side .rack.side2{display:grid;grid-template-columns:repeat(2,54px);gap:12px 6px;justify-content:center}
 .asc{flex:0 0 auto;align-self:center;font-size:12px;color:var(--ink);font-weight:700;opacity:.75}
 
 /* ---------- 席 ---------- */
@@ -219,6 +226,7 @@ kbd{font:inherit;font-size:12px;border:1.5px solid var(--line);border-bottom-wid
 .p-side{padding:6px 4px 2px}
 .p-top .seat .seat-h,.p-side .seat-h{color:var(--ink)}
 .p-top .tile{--tw:56px;--th:56px;font-size:19px}
+.p-top .rack.wrap{--cw:56px}
 .p-me .tile{--tw:68px;--th:62px;font-size:21px}
 .device{justify-self:center;width:min(100%,320px);border-radius:7px;background:var(--face);border:1.5px solid var(--line);padding:12px 14px;text-align:center;box-shadow:0 6px 16px var(--shade)}
 .device .wave{color:var(--ink2);margin:0 auto 8px;max-width:220px}

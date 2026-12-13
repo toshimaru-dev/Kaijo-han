@@ -56,6 +56,12 @@ const S = {
 const wideMq = window.matchMedia("(min-width: 960px)");
 const isWide = () => wideMq.matches;
 wideMq.addEventListener("change", () => render());
+// 幅で1段の本数が変わるので、窓の大きさを変えたら描き直す
+let resizeTimer = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(() => render(), 150);
+});
 
 const FLASH_MS = 2400;
 
@@ -592,7 +598,13 @@ function pickable(g: GameView, w: WireView, own: boolean): boolean {
   return false;
 }
 
-function rackHtml(g: GameView, p: PlayerView, own: boolean, asc = !own): string {
+/**
+ * 牌の並べ方。perRow を超えたら折り返す（左上から右下へ小さい順）。
+ * "side" は PC の左右の席：縦一列、長いときは2列
+ */
+type RackFit = { perRow: number } | "side";
+
+function rackHtml(g: GameView, p: PlayerView, own: boolean, fit: RackFit = { perRow: 99 }): string {
   const tiles = p.wires
     .map((w, i) =>
       tileHtml(w, {
@@ -603,8 +615,22 @@ function rackHtml(g: GameView, p: PlayerView, own: boolean, asc = !own): string 
       }),
     )
     .join("");
-  return `<div class="rackwrap" data-scroll="p:${esc(p.id)}"><div class="rack">${asc ? `<span class="asc" aria-hidden="true">小</span>` : ""}${tiles}</div></div>`;
+  const n = p.wires.length;
+  const asc = !own ? `<span class="asc" aria-hidden="true">小</span>` : "";
+  if (fit === "side") {
+    return `<div class="rackwrap" data-scroll="p:${esc(p.id)}"><div class="rack ${n > 7 ? "side2" : ""}">${n > 7 ? "" : asc}${tiles}</div></div>`;
+  }
+  if (n > fit.perRow) {
+    // 段数をそろえる（12本・1段6本なら 6×2、25本なら 5×5）
+    const rows = Math.ceil(n / fit.perRow);
+    const cols = Math.ceil(n / rows);
+    return `<div class="rackwrap"><div class="rack wrap" style="--cols:${cols}">${tiles}</div></div>`;
+  }
+  return `<div class="rackwrap" data-scroll="p:${esc(p.id)}"><div class="rack">${asc}${tiles}</div></div>`;
 }
+
+/** 折り返すとき、仲間の席には「小→大」を見出しに出す（並びの始点が分かるように） */
+const ascHint = `<span class="pill" aria-hidden="true">小→大</span>`;
 
 function badges(g: GameView, p: PlayerView, idx: number): string {
   const turn = g.turn === idx && g.phase !== "won" && g.phase !== "lost";
@@ -622,15 +648,19 @@ function badges(g: GameView, p: PlayerView, idx: number): string {
   ].join("");
 }
 
-function seatHtml(g: GameView, idx: number, extraCls = ""): string {
+function seatHtml(g: GameView, idx: number, extraCls = "", fit: RackFit = { perRow: 99 }): string {
   const p = g.players[idx];
   const own = idx === g.me;
   const turn = g.turn === idx && g.phase !== "won" && g.phase !== "lost";
   const who = own ? `${esc(p.name)}（あなた）` : esc(p.name);
+  const wrapped = fit === "side" ? p.wires.length > 7 : p.wires.length > fit.perRow;
   return `<section class="seat ${turn ? "turn" : ""} ${extraCls}" aria-label="${esc(p.name)}の席">
-    <div class="seat-h">${avatar(p.seat)}<b>${who}</b>${badges(g, p, idx)}</div>
-    ${rackHtml(g, p, own)}</section>`;
+    <div class="seat-h">${avatar(p.seat)}<b>${who}</b>${badges(g, p, idx)}${wrapped && !own ? ascHint : ""}</div>
+    ${rackHtml(g, p, own, fit)}</section>`;
 }
+
+/** スマホで1段に並べる最大本数（360px 幅でも 44px 以上を保てる数） */
+const PHONE_PER_ROW = 6;
 
 type Pos = "top" | "topL" | "topR" | "left" | "right";
 /** 自分を手前にした座席。手番の順に、左 → 奥 → 右 と時計回りに並べる（手番が回っても動かない） */
@@ -685,8 +715,12 @@ function pcGame(g: GameView): string {
   const { me, myTurn } = myRole(g);
   const layout = seatLayout(g);
   const at = (p: Pos) => layout.filter((s) => s.pos === p);
-  const top = [...at("topL"), ...at("top"), ...at("topR")].map((s) => seatHtml(g, s.idx)).join("");
-  const side = (p: Pos) => at(p).map((s) => seatHtml(g, s.idx, "p-side")).join("") || "<div></div>";
+  const topSeats = [...at("topL"), ...at("top"), ...at("topR")];
+  // 奥に2席並ぶときは幅が半分なので、8本を超えたら2段にする
+  // 卓が狭い幅（〜1200px）では1段の本数を減らして、横にはみ出さないようにする
+  const roomy = window.innerWidth >= 1200;
+  const top = topSeats.map((s) => seatHtml(g, s.idx, "", { perRow: topSeats.length > 1 ? (roomy ? 8 : 6) : roomy ? 12 : 8 })).join("");
+  const side = (p: Pos) => at(p).map((s) => seatHtml(g, s.idx, "p-side", "side")).join("") || "<div></div>";
   const t = turnText(g);
   const device = `<div class="device ${t.mine ? "mine" : ""}${t.mine ? turnInCls() : ""}">
       ${waveSvg(tension(g))}
@@ -701,7 +735,7 @@ function pcGame(g: GameView): string {
         <div class="p-table felt" aria-label="卓">
           <div class="p-top">${top}</div>
           <div class="p-mid">${side("left")}${device}${side("right")}</div>
-          <div class="p-me">${seatHtml(g, meIdx)}</div>
+          <div class="p-me">${seatHtml(g, meIdx, "", { perRow: roomy ? 12 : 10 })}</div>
         </div>
       </div>
       <aside class="p-panel">
@@ -759,8 +793,8 @@ function phoneGame(g: GameView): string {
       <div class="m-scroll">
         ${spectatorNote(g)}
         ${seatmap}
-        <div class="panelbox focus-box">${seatHtml(g, fIdx)}</div>
-        <div class="panelbox me-box">${seatHtml(g, meIdx)}</div>
+        <div class="panelbox focus-box">${seatHtml(g, fIdx, "", { perRow: PHONE_PER_ROW })}</div>
+        <div class="panelbox me-box">${seatHtml(g, meIdx, "", { perRow: PHONE_PER_ROW })}</div>
         <details class="log m-log" open><summary>ログ（新しい順）</summary>${logHtml(g)}</details>
         ${quitHtml()}
       </div>
@@ -874,7 +908,7 @@ function resultScreen(g: GameView): string {
   const cleared = local ? S.localCleared : S.room?.cleared ?? 0;
   const canNext = won && g.config.mission !== null && g.config.mission < 10 && g.config.mission + 1 <= cleared + 1;
   const seats = g.players
-    .map((p, i) => `<section class="res-seat panelbox" aria-label="${esc(p.name)}のコード"><div class="seat-h">${avatar(p.seat)}<b>${esc(p.name)}</b></div>${rackHtml(g, p, i === g.me, false)}</section>`)
+    .map((p, i) => `<section class="res-seat panelbox" aria-label="${esc(p.name)}のコード"><div class="seat-h">${avatar(p.seat)}<b>${esc(p.name)}</b></div>${rackHtml(g, p, i === g.me, { perRow: PHONE_PER_ROW })}</section>`)
     .join("");
   const buttons = host
     ? `${canNext ? `<button class="primary" data-act="next">次のミッションへ</button><div style="height:8px"></div>` : ""}
