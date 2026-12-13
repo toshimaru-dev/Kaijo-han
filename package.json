@@ -5,9 +5,11 @@
   "description": "解除班 オンライン：協力して爆弾を解除するブラウザゲーム",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server/index.ts",
-    "build": "tsc",
+    "dev": "node scripts/dev.mjs",
+    "build:client": "esbuild src/client/main.ts --bundle --format=iife --target=es2020 --minify --sourcemap --outfile=public/app.js",
+    "build": "tsc -p tsconfig.json && npm run build:client",
     "start": "node dist/server/index.js",
+    "test": "node --import tsx --test src/shared/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "engines": {
@@ -19,6 +21,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2"
   }

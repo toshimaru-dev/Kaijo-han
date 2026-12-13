@@ -7,3 +7,5 @@ dist/
 *.key
 .DS_Store
 npm-debug.log*
+public/app.js
+public/app.js.map

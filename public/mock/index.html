@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>解除班 オンライン｜デザインモック（C カード卓＋情報帯）</title>
+<style>
+:root{
+  --bg:#F5F1E8; --face:#FFFFFF; --ink:#283238; --ink2:#5E6A70; --line:#283238; --mute:#E7E1D3;
+  --blue:#2F6FB5; --blue-t:#123A66; --yellow:#E0A526; --yellow-t:#5C3F00; --red:#D2463C; --red-t:#5E1410;
+  --accent:#283238; --on-accent:#F5F1E8; --tile-back:#D9D1BF; --tile-back2:#CBC2AE; --ok:#2E7D5B; --ng:#B3362C;
+  --stage:#E9E3D6;
+}
+[data-theme="dark"]{
+  --bg:#182126; --face:#253137; --ink:#F5F1E8; --ink2:#AEB8BC; --line:#F5F1E8; --mute:#2E3B42;
+  --blue:#5B9BE0; --blue-t:#DCEBFA; --yellow:#E8B547; --yellow-t:#FFF2D2; --red:#E2685E; --red-t:#FFE1DD;
+  --accent:#F5F1E8; --on-accent:#182126; --tile-back:#34434A; --tile-back2:#2B383E; --ok:#6CC59B; --ng:#F08A80;
+  --stage:#0F1619;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--stage);color:var(--ink)}
+header.page{max-width:1600px;margin:0 auto;padding:24px 24px 8px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header.page h1{font-size:18px;margin:0;font-weight:600}
+header.page p{margin:4px 0 0;font-size:13px;color:var(--ink2)}
+.btn-ghost{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.screens{max-width:1600px;margin:0 auto;padding:16px 24px 48px;display:flex;gap:28px;overflow-x:auto;align-items:flex-start}
+.screen{flex:0 0 360px}
+.screen > .cap{font-size:13px;color:var(--ink2);margin:0 0 8px}
+.phone{width:360px;height:740px;background:var(--bg);border-radius:28px;border:2px solid var(--line);overflow:hidden;position:relative;display:flex;flex-direction:column}
+.body{flex:1;overflow-y:auto;padding:16px}
+h2{font-size:20px;margin:0 0 4px}
+.sub{font-size:13px;color:var(--ink2);margin:0 0 16px}
+label.f{display:block;font-size:13px;margin:12px 0 6px;color:var(--ink2)}
+input.t{width:100%;min-height:48px;border-radius:14px;border:1.5px solid var(--line);background:var(--face);color:var(--ink);font:inherit;font-size:16px;padding:0 14px}
+.primary{width:100%;min-height:52px;border-radius:999px;border:none;background:var(--accent);color:var(--on-accent);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.secondary{width:100%;min-height:48px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.card{background:var(--face);border-radius:18px;padding:14px;border:1.5px solid var(--mute)}
+.or{display:flex;align-items:center;gap:8px;color:var(--ink2);font-size:12px;margin:16px 0}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--mute)}
+.avatar{width:44px;height:44px;border-radius:50%;background:var(--face);border:2px solid var(--line);flex:0 0 auto;overflow:hidden}
+.avatar img{width:100%;height:100%;display:block}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--mute);color:var(--ink)}
+/* 牌 */
+.rack{display:flex;gap:5px}
+.tile{flex:1;min-width:0;height:52px;border-radius:10px;background:var(--face);border:1.5px solid var(--mute);border-bottom-width:6px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;position:relative;cursor:pointer;transition:transform .15s}
+.tile.b{border-bottom-color:var(--blue);color:var(--blue-t)} [data-theme="dark"] .tile.b{color:var(--ink)}
+.tile.y{border-bottom-color:var(--yellow);color:var(--yellow-t)} [data-theme="dark"] .tile.y{color:var(--ink)}
+.tile.r{border-bottom-color:var(--red);color:var(--red-t)} [data-theme="dark"] .tile.r{color:var(--ink)}
+.tile.back{background:repeating-linear-gradient(135deg,var(--tile-back) 0 6px,var(--tile-back2) 6px 12px);border-color:var(--tile-back2);color:transparent}
+.tile.cut{opacity:.6;cursor:default;border-bottom-color:var(--mute)!important}
+.tile.cut::after{content:"";position:absolute;inset:6px;background:linear-gradient(135deg,transparent 48%,var(--ng) 48% 52%,transparent 52%)}
+.tile.sel{transform:translateY(-8px);outline:3px solid var(--accent);outline-offset:2px}
+.tile .tag{position:absolute;top:-9px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:700;background:var(--accent);color:var(--on-accent);border-radius:6px;padding:0 5px;line-height:16px}
+.seat{margin-top:14px}
+.seat-h{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px}
+.seat-h .avatar{width:32px;height:32px}
+.seat-h b{font-weight:600}
+/* 情報帯（B案から） */
+.strip{background:var(--face);border-bottom:1.5px solid var(--mute);padding:10px 14px 8px}
+.strip-top{display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.fuse{display:flex;gap:4px;align-items:center}
+.fuse i{width:18px;height:8px;border-radius:4px;background:var(--mute);display:block}
+.fuse i.on{background:var(--red)}
+.counts{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;margin-top:8px}
+.counts span{font-size:10px;text-align:center;line-height:1.25;color:var(--ink2)}
+.counts span b{display:block;font-size:12px;color:var(--ink)}
+.counts span small{font-size:10px}
+.counts span.done b{color:var(--ok)}
+.log1{font-size:12px;color:var(--ink2);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 下部の操作欄 */
+.dock{background:var(--face);border-top:1.5px solid var(--mute);padding:10px 14px 14px}
+.steps{display:flex;gap:6px;margin-bottom:8px}
+.steps span{flex:1;text-align:center;font-size:12px;padding:4px 0;border-radius:999px;border:1.5px solid var(--line);color:var(--ink)}
+.steps span.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.tabs{display:flex;gap:4px;margin-bottom:8px}
+.tabs button{flex:1;min-height:44px;border-radius:12px;border:1.5px solid var(--mute);background:transparent;color:var(--ink);font:inherit;font-size:12px;cursor:pointer;position:relative}
+.tabs button.on{border-color:var(--line);font-weight:600}
+.tabs button .dot{position:absolute;top:6px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.guide{font-size:14px;margin:0 0 8px;min-height:20px}
+.turnbar{background:var(--accent);color:var(--on-accent);font-size:13px;padding:6px 14px;display:flex;justify-content:space-between}
+/* 結果 */
+.result-head{text-align:center;padding:24px 0 8px}
+.result-head .big{font-size:30px;font-weight:800;margin:6px 0}
+.ok{color:var(--ok)} .ng{color:var(--ng)}
+/* 目隠し */
+.blind{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:repeating-linear-gradient(135deg,var(--tile-back) 0 14px,var(--tile-back2) 14px 28px)}
+.blind .card{width:100%}
+.blind .avatar{width:96px;height:96px;margin:0 auto}
+.list-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--mute)}
+.list-row:last-child{border-bottom:none}
+.mission{display:flex;gap:10px;align-items:center;padding:10px;border-radius:14px;border:1.5px solid var(--mute);margin-bottom:6px;font-size:14px;min-height:52px}
+.mission.on{border-color:var(--line);background:var(--face)}
+.mission.lock{opacity:.5}
+.mission .no{width:28px;height:28px;border-radius:8px;background:var(--mute);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+.mission.on .no{background:var(--accent);color:var(--on-accent)}
+.code{font-size:40px;letter-spacing:10px;font-weight:800;text-align:center;margin:4px 0}
+@media (prefers-reduced-motion: reduce){ .tile{transition:none} }
+</style>
+</head>
+<body>
+<header class="page">
+  <div>
+    <h1>解除班 オンライン｜デザインモック</h1>
+    <p>方向性：C カード卓 ＋ B 管制室の情報帯。幅360px（スマホ縦持ち）基準。ゲーム画面の牌と行動タブは押せます。</p>
+  </div>
+  <button class="btn-ghost" id="theme">ダーク表示に切替</button>
+</header>
+
+<main class="screens">
+
+<!-- 1 ホーム -->
+<section class="screen">
+  <p class="cap">1. ホーム</p>
+  <div class="phone"><div class="body">
+    <div style="display:flex;gap:-8px;margin:8px 0 12px">
+      <div class="avatar" style="margin-right:-10px"><img src="../assets/characters/nagi.svg" alt=""></div>
+      <div class="avatar" style="margin-right:-10px"><img src="../assets/characters/ito.svg" alt=""></div>
+      <div class="avatar" style="margin-right:-10px"><img src="../assets/characters/saku.svg" alt=""></div>
+      <div class="avatar" style="margin-right:-10px"><img src="../assets/characters/yura.svg" alt=""></div>
+      <div class="avatar"><img src="../assets/characters/towa.svg" alt=""></div>
+    </div>
+    <h2>解除班 オンライン</h2>
+    <p class="sub">2〜5人で声を持ち寄り、コードの数字を推理して起爆装置を止めよう。</p>
+    <label class="f" for="nm">あなたの名前</label>
+    <input class="t" id="nm" value="とし" maxlength="12">
+    <div style="height:12px"></div>
+    <button class="primary">部屋を作る</button>
+    <div class="or">または</div>
+    <label class="f" for="rc">ルームコード（4文字）</label>
+    <div style="display:flex;gap:8px">
+      <input class="t" id="rc" placeholder="K7QM" style="text-transform:uppercase;letter-spacing:4px">
+      <button class="secondary" style="width:96px">参加</button>
+    </div>
+    <div class="or">1台で遊ぶ</div>
+    <button class="secondary">ローカルで開始</button>
+    <p class="sub" style="margin-top:16px;text-align:center"><u>遊び方を見る</u></p>
+  </div></div>
+</section>
+
+<!-- 2 ロビー -->
+<section class="screen">
+  <p class="cap">2. ロビー（ホスト）</p>
+  <div class="phone"><div class="body">
+    <p class="sub" style="margin:0;text-align:center">ルームコード</p>
+    <div class="code">K7QM</div>
+    <button class="secondary" style="margin-bottom:14px">コードをコピー</button>
+    <div class="card" style="padding:4px 14px">
+      <div class="list-row"><div class="avatar"><img src="../assets/characters/nagi.svg" alt=""></div><span style="flex:1">とし</span><span class="pill">ホスト</span><span class="pill">あなた</span></div>
+      <div class="list-row"><div class="avatar"><img src="../assets/characters/ito.svg" alt=""></div><span style="flex:1">ミナト</span></div>
+      <div class="list-row"><div class="avatar"><img src="../assets/characters/saku.svg" alt=""></div><span style="flex:1">ハル</span></div>
+      <div class="list-row" style="color:var(--ink2)"><div class="avatar" style="border-style:dashed;opacity:.5"></div><span>参加を待っています…</span></div>
+    </div>
+    <p class="f" style="margin-top:16px">ミッション</p>
+    <div class="mission"><span class="no">1</span><span style="flex:1">訓練</span><span class="pill">クリア</span></div>
+    <div class="mission"><span class="no">2</span><span style="flex:1">初出動</span><span class="pill">クリア</span></div>
+    <div class="mission on"><span class="no">3</span><span style="flex:1">黄色いコード<br><span style="font-size:12px;color:var(--ink2)">赤1・黄2・ミス許容3</span></span></div>
+    <div class="mission lock"><span class="no">4</span><span style="flex:1">二重の罠</span><span class="pill">未解放</span></div>
+    <div style="height:12px"></div>
+    <button class="primary">3人で開始</button>
+  </div></div>
+</section>
+
+<!-- 3 ゲーム -->
+<section class="screen">
+  <p class="cap">3. ゲーム（自分の手番・操作できます）</p>
+  <div class="phone">
+    <div class="strip">
+      <div class="strip-top">
+        <b>M3 黄色いコード</b>
+        <span class="fuse" aria-label="起爆装置 1/3"><i class="on"></i><i></i><i></i></span>
+        <span>残り <b>—</b></span>
+      </div>
+      <div class="counts" aria-label="値ごとの切断数">
+        <span><b>1</b><small>2/4</small></span><span class="done"><b>2</b><small>済</small></span><span><b>3</b><small>0/4</small></span><span><b>4</b><small>2/4</small></span><span><b>5</b><small>0/4</small></span><span><b>6</b><small>2/4</small></span>
+        <span><b>7</b><small>2/4</small></span><span><b>8</b><small>0/4</small></span><span><b>9</b><small>2/4</small></span><span><b>10</b><small>0/4</small></span><span><b>11</b><small>0/4</small></span><span><b>12</b><small>2/4</small></span>
+      </div>
+      <div class="log1">直前：ハルが「9」？→ 外れ（起爆装置 +1）</div>
+    </div>
+    <div class="turnbar"><span>あなたの手番</span><span>次：ミナト</span></div>
+    <div class="body" style="padding-top:12px">
+      <div class="seat" style="margin-top:4px">
+        <div class="seat-h"><div class="avatar"><img src="../assets/characters/nagi.svg" alt=""></div><b>あなた</b><span class="pill">凪織</span></div>
+        <div class="rack" id="mine">
+          <div class="tile b cut">2</div>
+          <div class="tile b" data-v="5">5</div>
+          <div class="tile y" data-v="黄">黄</div>
+          <div class="tile b cut">7</div>
+          <div class="tile r" data-v="赤" data-red="1">赤</div>
+          <div class="tile b" data-v="9">9</div>
+          <div class="tile b" data-v="11">11</div>
+        </div>
+      </div>
+      <div class="seat">
+        <div class="seat-h"><div class="avatar"><img src="../assets/characters/ito.svg" alt=""></div><b>ミナト</b><span class="pill">糸歩</span></div>
+        <div class="rack mate">
+          <div class="tile b cut">1</div>
+          <div class="tile back" data-t="1"></div>
+          <div class="tile b" style="cursor:default"><span class="tag">札</span>4</div>
+          <div class="tile back" data-t="1"></div>
+          <div class="tile back" data-t="1"></div>
+          <div class="tile back" data-t="1"></div>
+        </div>
+      </div>
+      <div class="seat">
+        <div class="seat-h"><div class="avatar"><img src="../assets/characters/saku.svg" alt=""></div><b>ハル</b><span class="pill">朔路</span></div>
+        <div class="rack mate">
+          <div class="tile back" data-t="1"></div>
+          <div class="tile back" data-t="1"></div>
+          <div class="tile b" style="cursor:default"><span class="tag">札</span>9</div>
+          <div class="tile back" data-t="1"></div>
+          <div class="tile back" data-t="1"></div>
+          <div class="tile b cut">12</div>
+        </div>
+      </div>
+    </div>
+    <div class="dock">
+      <div class="tabs" role="tablist">
+        <button class="on" data-tab="ask">指して聞く</button>
+        <button data-tab="double">ダブル探知<span class="dot" aria-label="使える"></span></button>
+        <button data-tab="solo">ソロ切断</button>
+        <button data-tab="red">赤を公開</button>
+      </div>
+      <div class="steps"><span class="on" id="s1">1 自分</span><span id="s2">2 仲間</span><span id="s3">3 確定</span></div>
+      <p class="guide" id="guide">自分のコードを1本タップしてください</p>
+      <button class="primary" id="go" style="opacity:.35">聞く</button>
+    </div>
+  </div>
+</section>
+
+<!-- 4 目隠し（ローカル） -->
+<section class="screen">
+  <p class="cap">4. 目隠し画面（ローカルモード）</p>
+  <div class="phone">
+    <div class="blind">
+      <div class="card">
+        <div class="avatar"><img src="../assets/characters/ito.svg" alt=""></div>
+        <p style="margin:12px 0 2px;font-size:13px;color:var(--ink2)">次の手番</p>
+        <p style="margin:0 0 12px;font-size:24px;font-weight:700">ミナト さん</p>
+        <p class="sub">端末を ミナト さんに渡してください。<br>ほかの人は画面を見ないで。</p>
+        <button class="primary">ミナトです・コードを見る</button>
+      </div>
+      <p style="font-size:12px;color:var(--ink2);margin:0">直前：あなたが「5」？→ 当たり（2本切断）</p>
+    </div>
+  </div>
+</section>
+
+<!-- 5 結果 -->
+<section class="screen">
+  <p class="cap">5. 結果</p>
+  <div class="phone"><div class="body">
+    <div class="result-head">
+      <div style="display:flex;justify-content:center">
+        <div class="avatar" style="margin-right:-8px"><img src="../assets/characters/nagi.svg" alt=""></div>
+        <div class="avatar" style="margin-right:-8px"><img src="../assets/characters/ito.svg" alt=""></div>
+        <div class="avatar"><img src="../assets/characters/saku.svg" alt=""></div>
+      </div>
+      <div class="big ok">解除成功</div>
+      <p class="sub" style="margin:0">赤以外のコードをすべて切りました。ミス 2/3・18手</p>
+    </div>
+    <div class="seat"><div class="seat-h"><b>あなた</b></div>
+      <div class="rack"><div class="tile b cut">2</div><div class="tile b cut">5</div><div class="tile y cut">黄</div><div class="tile b cut">7</div><div class="tile r">赤</div><div class="tile b cut">9</div><div class="tile b cut">11</div></div></div>
+    <div class="seat"><div class="seat-h"><b>ミナト</b></div>
+      <div class="rack"><div class="tile b cut">1</div><div class="tile b cut">3</div><div class="tile b cut">4</div><div class="tile b cut">5</div><div class="tile y cut">黄</div><div class="tile b cut">10</div></div></div>
+    <div class="seat"><div class="seat-h"><b>ハル</b></div>
+      <div class="rack"><div class="tile b cut">1</div><div class="tile b cut">6</div><div class="tile b cut">9</div><div class="tile b cut">9</div><div class="tile b cut">11</div><div class="tile b cut">12</div></div></div>
+    <div style="height:20px"></div>
+    <button class="primary">次のミッションへ</button>
+    <div style="height:8px"></div>
+    <button class="secondary">もう一度</button>
+    <p class="sub" style="text-align:center;margin-top:12px"><u>ホームへ</u></p>
+  </div></div>
+</section>
+
+</main>
+
+<script>
+const root=document.documentElement, tb=document.getElementById('theme');
+tb.onclick=()=>{const d=root.dataset.theme==='dark';root.dataset.theme=d?'':'dark';tb.textContent=d?'ダーク表示に切替':'ライト表示に切替';};
+
+let mine=null, mate=null, tab='ask';
+const guide=document.getElementById('guide'), go=document.getElementById('go');
+const s=[1,2,3].map(i=>document.getElementById('s'+i));
+function render(){
+  document.querySelectorAll('#mine .tile').forEach(t=>t.classList.toggle('sel',t===mine));
+  document.querySelectorAll('.mate .tile').forEach(t=>t.classList.toggle('sel',t===mate));
+  s[0].classList.toggle('on',true); s[1].classList.toggle('on',!!mine); s[2].classList.toggle('on',!!(mine&&mate));
+  if(tab!=='ask'){
+    const msg={double:'青を1本選び、同じ仲間のコードを2本指します（1人1回）',solo:'手元に揃っている値がないので使えません',red:'赤以外が残っているので使えません'}[tab];
+    guide.textContent=msg; go.textContent=tab==='double'?'2本で聞く':'使えません'; go.style.opacity=tab==='double'?1:.35; return;
+  }
+  if(!mine){guide.textContent='自分のコードを1本タップしてください';go.textContent='聞く';go.style.opacity=.35;}
+  else if(!mate){guide.textContent=`「${mine.dataset.v}」を選択中。次に仲間のコードを1本タップ`;go.textContent=`「${mine.dataset.v}」？と聞く`;go.style.opacity=.35;}
+  else{const who=mate.closest('.seat').querySelector('b').textContent;guide.textContent=`${who}のこのコードは「${mine.dataset.v}」？`;go.textContent=`「${mine.dataset.v}」？と聞く`;go.style.opacity=1;}
+}
+document.querySelectorAll('#mine .tile:not(.cut)').forEach(t=>t.onclick=()=>{
+  if(t.dataset.red){guide.textContent='赤のコードでは聞けません';return;}
+  mine=mine===t?null:t;render();});
+document.querySelectorAll('.mate .tile[data-t]').forEach(t=>t.onclick=()=>{mate=mate===t?null:t;render();});
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  tab=b.dataset.tab;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));render();});
+go.onclick=()=>{if(tab==='ask'&&mine&&mate){guide.textContent='（モック）結果はサーバーが判定します';}};
+render();
+</script>
+</body>
+</html>

@@ -1,9 +1,38 @@
 // クライアントとサーバーがやりとりするメッセージの型。
-// ルール処理（純粋関数）は src/shared/ に置き、Cloudflare Durable Objects へ移すときもそのまま使えるようにする。
+import type { Action, CustomSettings, GameView } from "./rules.js";
+
+export type Selection = { mission: number } | { custom: CustomSettings };
 
 export type ClientMessage =
-  | { type: "ping" };
+  | { type: "hello"; playerId: string; room?: string }
+  | { type: "create"; name: string }
+  | { type: "join"; code: string; name: string }
+  | { type: "leave" }
+  | { type: "select"; selection: Selection }
+  | { type: "start" }
+  | { type: "act"; action: Action }
+  | { type: "again" }
+  | { type: "next" }
+  | { type: "toLobby" };
+
+export interface MemberView {
+  id: string;
+  name: string;
+  connected: boolean;
+}
+
+export interface RoomView {
+  code: string;
+  hostId: string;
+  you: string;
+  members: MemberView[];
+  selection: Selection;
+  cleared: number;
+  game: GameView | null;
+  version: number;
+}
 
 export type ServerMessage =
-  | { type: "hello"; serverTime: number }
-  | { type: "pong" };
+  | { type: "room"; room: RoomView }
+  | { type: "left" }
+  | { type: "error"; message: string };

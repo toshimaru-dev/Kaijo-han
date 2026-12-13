@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title"><title id="title">糸歩：記録係</title>
+<g stroke="#F5F1E8" stroke-width="8" stroke-linejoin="round"><path d="M12 124V109Q17 89 40 87L25 74V36L40 13 76 10 106 28V78L90 88Q112 91 116 109V124Z" fill="#F5F1E8"/></g>
+<g stroke="#283238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<circle cx="96" cy="28" r="19" fill="#393A40"/><path d="M30 69V40Q32 17 62 18Q91 17 94 46V70Z" fill="#393A40"/>
+<path d="M13 126V110Q18 89 47 88H81Q110 89 115 110V126" fill="#283238"/>
+<path d="M53 76V94Q64 102 75 94V76" fill="#BD9277"/>
+<rect x="33" y="27" width="62" height="60" rx="27" fill="#BD9277"/>
+<path d="M31 44Q40 20 72 27L91 43 65 36 34 56" fill="#393A40"/><path d="M83 17 96 23" stroke="#669C89" stroke-width="8"/>
+<path d="M46 54V57M81 54V57M58 72Q64 76 70 72" fill="none"/>
+<path d="M38 91 63 107 89 91 78 112 53 104Z" fill="#669C89"/>
+<g stroke="#F5F1E8" fill="none"><path d="M58 106H72V120H58Z"/></g>
+</g></svg>

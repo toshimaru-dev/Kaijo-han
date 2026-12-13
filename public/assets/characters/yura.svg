@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title"><title id="title">揺良：観測係</title>
+<g stroke="#F5F1E8" stroke-width="8" stroke-linejoin="round"><path d="M12 124V109Q17 89 40 87L25 74V36L40 13 76 10 106 28V78L90 88Q112 91 116 109V124Z" fill="#F5F1E8"/></g>
+<g stroke="#283238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<path d="M22 84V47Q22 15 62 15Q102 15 102 47V84L87 93H37Z" fill="#48404F"/>
+<path d="M13 126V110Q18 89 47 88H81Q110 89 115 110V126" fill="#283238"/>
+<path d="M53 76V94Q64 102 75 94V76" fill="#E3C4AC"/>
+<rect x="33" y="27" width="62" height="60" rx="27" fill="#E3C4AC"/>
+<path d="M30 48Q31 24 64 24Q95 24 96 48L84 39 74 31 53 40 40 40Z" fill="#48404F"/>
+<path d="M46 54V57M81 54V57M58 72Q64 76 70 72" fill="none"/>
+<path d="M39 92Q64 118 89 92L81 89Q64 103 47 89Z" fill="#8C8298"/>
+<g stroke="#F5F1E8" fill="none"><circle cx="65" cy="113" r="7"/></g>
+</g></svg>

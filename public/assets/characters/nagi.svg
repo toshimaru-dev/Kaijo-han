@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title"><title id="title">凪織：照合係</title>
+<g stroke="#F5F1E8" stroke-width="8" stroke-linejoin="round"><path d="M12 124V109Q17 89 40 87L25 74V36L40 13 76 10 106 28V78L90 88Q112 91 116 109V124Z" fill="#F5F1E8"/></g>
+<g stroke="#283238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<path d="M30 65 23 42 36 21 70 16 96 30 104 54 94 70Z" fill="#424247"/>
+<path d="M13 126V110Q18 89 47 88H81Q110 89 115 110V126" fill="#283238"/>
+<path d="M53 76V94Q64 102 75 94V76" fill="#D9B79C"/>
+<rect x="33" y="27" width="62" height="60" rx="27" fill="#D9B79C"/>
+<path d="M32 42 48 29 67 38 89 32 95 47" fill="#424247"/><g fill="none" stroke="#8874B5"><circle cx="48" cy="53" r="12"/><circle cx="80" cy="53" r="12"/><path d="M60 52H68"/></g>
+<path d="M46 54V57M81 54V57M58 72Q64 76 70 72" fill="none"/>
+<path d="M42 91V104H86V91" fill="#8874B5"/>
+<g stroke="#F5F1E8" fill="none"><path d="M58 108H72M58 116H72"/></g>
+</g></svg>

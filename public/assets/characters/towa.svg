@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title"><title id="title">灯和：調整係</title>
+<g stroke="#F5F1E8" stroke-width="8" stroke-linejoin="round"><path d="M12 124V109Q17 89 40 87L25 74V36L40 13 76 10 106 28V78L90 88Q112 91 116 109V124Z" fill="#F5F1E8"/></g>
+<g stroke="#283238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<path d="M31 60V38Q33 19 64 19Q94 19 97 39V62Z" fill="#555C57"/>
+<path d="M13 126V110Q18 89 47 88H81Q110 89 115 110V126" fill="#283238"/>
+<path d="M53 76V94Q64 102 75 94V76" fill="#A77C66"/>
+<rect x="33" y="27" width="62" height="60" rx="27" fill="#A77C66"/>
+<path d="M59 21 69 21 75 38 57 38Z" fill="#E5DFD0"/><rect x="22" y="47" width="13" height="26" rx="5" fill="#86918D"/><rect x="93" y="47" width="13" height="26" rx="5" fill="#86918D"/>
+<path d="M46 54V57M81 54V57M58 72Q64 76 70 72" fill="none"/>
+<path d="M36 103 39 85 60 99 64 107 69 99 89 85 93 103" fill="#86918D"/>
+<g stroke="#F5F1E8" fill="none"><path d="M65 106V120M58 113H72"/></g>
+</g></svg>

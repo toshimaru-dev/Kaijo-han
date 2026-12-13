@@ -1,23 +1,123 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>解除班 オンライン</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<title>解除班 オンライン</title>
+<style>
+:root{
+  --bg:#F5F1E8; --face:#FFFFFF; --ink:#283238; --ink2:#5E6A70; --line:#283238; --mute:#E7E1D3;
+  --blue:#2F6FB5; --blue-t:#123A66; --yellow:#E0A526; --yellow-t:#5C3F00; --red:#D2463C; --red-t:#5E1410;
+  --accent:#283238; --on-accent:#F5F1E8; --tile-back:#D9D1BF; --tile-back2:#CBC2AE; --ok:#2E7D5B; --ng:#B3362C;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#182126; --face:#253137; --ink:#F5F1E8; --ink2:#AEB8BC; --line:#F5F1E8; --mute:#2E3B42;
+  --blue:#5B9BE0; --blue-t:#F5F1E8; --yellow:#E8B547; --yellow-t:#F5F1E8; --red:#E2685E; --red-t:#F5F1E8;
+  --accent:#F5F1E8; --on-accent:#182126; --tile-back:#34434A; --tile-back2:#2B383E; --ok:#6CC59B; --ng:#F08A80;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+#app{max-width:480px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
+.body{flex:1;padding:16px 16px 24px}
+h2{font-size:22px;margin:0 0 4px}
+.sub{font-size:13px;color:var(--ink2);margin:0 0 16px;line-height:1.6}
+label.f{display:block;font-size:13px;margin:12px 0 6px;color:var(--ink2)}
+input.t{width:100%;min-height:48px;border-radius:14px;border:1.5px solid var(--line);background:var(--face);color:var(--ink);font:inherit;font-size:16px;padding:0 14px}
+input.t.sm{min-height:44px;font-size:15px}
+button{font:inherit;color:inherit}
+.primary{width:100%;min-height:52px;border-radius:999px;border:none;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:600;cursor:pointer}
+.primary[aria-disabled="true"]{opacity:.35;cursor:default}
+.secondary{width:100%;min-height:48px;border-radius:999px;border:1.5px solid var(--line);background:transparent;font-size:15px;cursor:pointer}
+.link{background:none;border:none;text-decoration:underline;min-height:44px;cursor:pointer;color:var(--ink2);font-size:14px}
+.card{background:var(--face);border-radius:18px;padding:14px;border:1.5px solid var(--mute)}
+.or{display:flex;align-items:center;gap:8px;color:var(--ink2);font-size:12px;margin:18px 0 6px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--mute)}
+.avatar{width:44px;height:44px;border-radius:50%;background:var(--face);border:2px solid var(--line);flex:0 0 auto;overflow:hidden}
+.avatar img{width:100%;height:100%;display:block}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--mute);color:var(--ink);white-space:nowrap}
+.row{display:flex;gap:8px;align-items:center}
+.stack{display:flex}
+.stack .avatar{margin-right:-10px}
+details.howto{margin-top:20px;font-size:14px;line-height:1.7}
+details.howto summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--ink2)}
+.err{color:var(--ng);font-size:13px;margin:6px 0 0}
+/* 牌 */
+.rack{display:flex;gap:5px}
+.tile{flex:1;min-width:0;max-width:56px;height:52px;border-radius:10px;background:var(--face);border:1.5px solid var(--mute);border-bottom-width:6px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;position:relative;padding:0;transition:transform .15s;color:var(--ink)}
+.rack.dense .tile{height:46px;font-size:14px;border-radius:8px}
+.tile.b{border-bottom-color:var(--blue);color:var(--blue-t)}
+.tile.y{border-bottom-color:var(--yellow);color:var(--yellow-t)}
+.tile.r{border-bottom-color:var(--red);color:var(--red-t)}
+.tile.back{background:repeating-linear-gradient(135deg,var(--tile-back) 0 6px,var(--tile-back2) 6px 12px);border-color:var(--tile-back2)}
+.tile.cut{opacity:.55;border-bottom-color:var(--mute)}
+.tile.cut::after{content:"";position:absolute;inset:6px;background:linear-gradient(135deg,transparent 48%,var(--ng) 48% 52%,transparent 52%)}
+.tile.pick{cursor:pointer}
+.tile.hint:not(.sel){box-shadow:0 0 0 2px var(--ok)}
+.tile.sel{transform:translateY(-8px);outline:3px solid var(--accent);outline-offset:2px}
+.tile .tag{position:absolute;top:-9px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:700;background:var(--accent);color:var(--on-accent);border-radius:6px;padding:0 5px;line-height:16px;white-space:nowrap}
+.rackwrap{overflow-x:auto;padding:14px 4px 4px;margin:0 -4px}
+.seat{margin-top:14px}
+.seat-h{display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:13px}
+.seat-h .avatar{width:32px;height:32px}
+.seat-h b{font-weight:600}
+.seat.turn .seat-h b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
+/* 情報帯 */
+.strip{position:sticky;top:0;z-index:2;background:var(--face);border-bottom:1.5px solid var(--mute);padding:10px 14px 8px}
+.strip-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.fuse{display:flex;gap:4px;align-items:center}
+.fuse i{width:16px;height:8px;border-radius:4px;background:var(--mute);display:block}
+.fuse i.on{background:var(--red)}
+.counts{display:grid;gap:2px;margin-top:8px}
+.counts span{font-size:10px;text-align:center;line-height:1.25;color:var(--ink2)}
+.counts span b{display:block;font-size:12px;color:var(--ink)}
+.counts span.done b{color:var(--ok)}
+.log1{font-size:12px;color:var(--ink2);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.turnbar{background:var(--accent);color:var(--on-accent);font-size:13px;padding:6px 14px;display:flex;justify-content:space-between;gap:8px}
+/* 操作欄 */
+.dock{position:sticky;bottom:0;z-index:2;background:var(--face);border-top:1.5px solid var(--mute);padding:10px 14px calc(14px + env(safe-area-inset-bottom))}
+.steps{display:flex;gap:6px;margin-bottom:8px}
+.steps span{flex:1;text-align:center;font-size:12px;padding:4px 0;border-radius:999px;border:1.5px solid var(--line)}
+.steps span.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.tabs{display:flex;gap:4px;margin-bottom:8px}
+.tabs button{flex:1;min-height:44px;border-radius:12px;border:1.5px solid var(--mute);background:transparent;font-size:12px;cursor:pointer;position:relative;padding:0 2px}
+.tabs button.on{border-color:var(--line);font-weight:600}
+.tabs button .dot{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.tabs button.off{opacity:.45}
+.guide{font-size:14px;margin:0 0 8px;min-height:20px;line-height:1.5}
+.log{margin-top:18px;font-size:13px}
+.log summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--ink2)}
+.log ol{list-style:none;padding:0;margin:0}
+.log li{padding:5px 0;border-bottom:1px solid var(--mute);line-height:1.5}
+.log li.ok{color:var(--ok)} .log li.ng{color:var(--ng)}
+/* 結果 */
+.result-head{text-align:center;padding:20px 0 8px}
+.big{font-size:30px;font-weight:800;margin:8px 0}
+.ok{color:var(--ok)} .ng{color:var(--ng)}
+/* 目隠し */
+.blind{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:repeating-linear-gradient(135deg,var(--tile-back) 0 14px,var(--tile-back2) 14px 28px);min-height:100dvh}
+.blind .card{width:100%;max-width:360px}
+.blind .avatar{width:96px;height:96px;margin:0 auto}
+.list-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--mute);min-height:56px}
+.list-row:last-child{border-bottom:none}
+.mission{display:flex;gap:10px;align-items:center;padding:10px;border-radius:14px;border:1.5px solid var(--mute);margin-bottom:6px;font-size:14px;min-height:52px;width:100%;background:transparent;text-align:left}
+button.mission{cursor:pointer}
+.mission.on{border-color:var(--line);background:var(--face)}
+.mission.lock{opacity:.5;cursor:default}
+.mission .no{width:28px;height:28px;border-radius:8px;background:var(--mute);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:0 0 auto}
+.mission.on .no{background:var(--accent);color:var(--on-accent)}
+.mission small{display:block;font-size:12px;color:var(--ink2);font-weight:400}
+.custom{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.code{font-size:42px;letter-spacing:10px;font-weight:800;text-align:center;margin:4px 0}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--accent);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(440px,calc(100vw - 32px));z-index:10;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+.net{font-size:12px;color:var(--ink2);text-align:center;margin-top:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion: reduce){ .tile{transition:none} .tile.sel{transform:none} }
+</style>
 </head>
 <body>
-  <h1>解除班 オンライン</h1>
-  <p id="status">接続中…</p>
-  <script>
-    const status = document.getElementById("status");
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${location.host}/ws`);
-    ws.onopen = () => ws.send(JSON.stringify({ type: "ping" }));
-    ws.onmessage = (e) => {
-      const msg = JSON.parse(e.data);
-      if (msg.type === "pong") status.textContent = "サーバーに接続しました";
-    };
-    ws.onerror = () => { status.textContent = "サーバーに接続できません"; };
-  </script>
+<div id="app" aria-live="polite"></div>
+<noscript>このゲームを遊ぶには JavaScript を有効にしてください。</noscript>
+<script src="/app.js"></script>
 </body>
 </html>

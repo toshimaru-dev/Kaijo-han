@@ -4,18 +4,23 @@
 
 ## 構成
 
-- `src/server/` … Node.js の HTTP＋WebSocket サーバー（部屋の管理、手番の検証）
-- `src/shared/` … ルール処理とメッセージ型（画面描画から分けた純粋関数）
-- `public/` … ブラウザ側（1枚の HTML）
+- `src/shared/rules.ts` … ルール処理（配る・4種類の行動・勝敗・ミッション1〜10・見え方）。純粋関数でテストつき
+- `src/server/` … HTTP＋WebSocket サーバー。部屋はメモリに持ち、各自には自分の手札だけを送る
+- `src/client/main.ts` … ブラウザ側（esbuild で `public/app.js` に束ねる）。ローカルモードも同じルール処理を使う
+- `public/` … `index.html`、キャラ・アイテムの SVG（`assets/`）、デザインモック（`mock/`）
+- `docs/design/` … 世界観・キャラクター・アイテムの設定
 
 ## 開発
 
 ```bash
 npm install
-npm run dev
+npm run dev      # ブラウザ側の監視ビルド＋サーバー
+npm test         # ルールのテスト
 ```
 
-http://localhost:8787 を開く。
+http://localhost:8787 を開く。本番用は `npm run build && npm start`。
+
+サーバーを再起動すると進行中の部屋は消える（状態はメモリのみ）。
 
 ## 公開
 
