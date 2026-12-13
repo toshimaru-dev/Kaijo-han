@@ -9,3 +9,4 @@ dist/
 npm-debug.log*
 public/app.js
 public/app.js.map
+data/

@@ -61,6 +61,8 @@ export interface GameState {
   log: LogEntry[];
   logSeq: number;
   result?: { reason: string };
+  /** 直前の行動に関わったコード（画面で強調する） */
+  lastAction?: { actor: number; wires: number[]; tone: LogEntry["tone"] };
 }
 
 export type Action =
@@ -378,6 +380,7 @@ export function applyAction(prev: GameState, playerId: string, action: Action): 
     if (action.type !== "token") return fail("先に番号札を出してください");
     const f = findWire(state, action.wire);
     if (!f || f.p !== me || f.w.color !== "blue") return fail("自分の青いコードを選んでください");
+    state.lastAction = { actor: me, wires: [f.w.id], tone: "info" };
     f.w.token =
       state.config.tokenMode === "parity"
         ? { kind: "parity", parity: f.w.value % 2 === 0 ? "even" : "odd" }
@@ -400,6 +403,7 @@ export function applyAction(prev: GameState, playerId: string, action: Action): 
     const who = state.players[tgt.p].name;
     const say = label(mine.w);
     state.turnsUsed += 1;
+    state.lastAction = { actor: me, wires: [mine.w.id, tgt.w.id], tone: isSame(mine.w, tgt.w) ? "ok" : "ng" };
     if (isSame(mine.w, tgt.w)) {
       mine.w.cut = true;
       tgt.w.cut = true;
@@ -433,6 +437,7 @@ export function applyAction(prev: GameState, playerId: string, action: Action): 
     state.turnsUsed += 1;
     const who = state.players[a.p].name;
     const hit = [a, b].find((x) => isSame(mine.w, x.w));
+    state.lastAction = { actor: me, wires: [mine.w.id, a.w.id, b.w.id], tone: hit ? "ok" : "ng" };
     if (hit) {
       mine.w.cut = true;
       hit.w.cut = true;
@@ -455,6 +460,7 @@ export function applyAction(prev: GameState, playerId: string, action: Action): 
     const same = player.wires.filter((w) => !w.cut && isSame(w, mine.w));
     same.forEach((w) => (w.cut = true));
     state.turnsUsed += 1;
+    state.lastAction = { actor: me, wires: same.map((w) => w.id), tone: "ok" };
     addLog(state, `${player.name}がソロ切断で「${label(mine.w)}」を${same.length}本切断`, "ok");
     if (!checkEnd(state)) advanceTurn(state);
     return { ok: true, state };
@@ -465,6 +471,7 @@ export function applyAction(prev: GameState, playerId: string, action: Action): 
     const reds = remaining(player);
     reds.forEach((w) => (w.cut = true));
     state.turnsUsed += 1;
+    state.lastAction = { actor: me, wires: reds.map((w) => w.id), tone: "info" };
     addLog(state, `${player.name}が赤${reds.length}本を公開`, "info");
     if (!checkEnd(state)) advanceTurn(state);
     return { ok: true, state };

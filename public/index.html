@@ -112,7 +112,14 @@ button.mission{cursor:pointer}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--accent);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(440px,calc(100vw - 32px));z-index:10;box-shadow:0 4px 16px rgba(0,0,0,.2)}
 .net{font-size:12px;color:var(--ink2);text-align:center;margin-top:8px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-@media (prefers-reduced-motion: reduce){ .tile{transition:none} .tile.sel{transform:none} }
+.netbar{position:sticky;top:0;z-index:5;background:var(--ng);color:#fff;font-size:13px;text-align:center;padding:8px 12px}
+.pill.off{background:var(--ng);color:#fff}
+.tile.flash{animation:flash .6s ease-in-out 3}
+.tile.flash.f-ok{box-shadow:0 0 0 3px var(--ok)}
+.tile.flash.f-ng{box-shadow:0 0 0 3px var(--ng)}
+.tile.flash.f-info{box-shadow:0 0 0 3px var(--accent)}
+@keyframes flash{50%{transform:scale(1.12)}}
+@media (prefers-reduced-motion: reduce){ .tile{transition:none} .tile.sel{transform:none} .tile.flash{animation:none} }
 </style>
 </head>
 <body>

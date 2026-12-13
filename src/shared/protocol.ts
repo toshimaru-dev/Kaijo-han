@@ -13,7 +13,8 @@ export type ClientMessage =
   | { type: "act"; action: Action }
   | { type: "again" }
   | { type: "next" }
-  | { type: "toLobby" };
+  | { type: "toLobby" }
+  | { type: "ping" };
 
 export interface MemberView {
   id: string;
@@ -35,4 +36,5 @@ export interface RoomView {
 export type ServerMessage =
   | { type: "room"; room: RoomView }
   | { type: "left" }
+  | { type: "pong" }
   | { type: "error"; message: string };

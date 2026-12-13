@@ -33,7 +33,11 @@ const S = {
   toast: "",
   homeError: "",
   lastGameKey: "",
+  pending: false,
+  flash: { seq: 0, at: 0 },
 };
+
+const FLASH_MS = 2400;
 
 function getPlayerId(): string {
   let id = localStorage.getItem("kh.playerId");
@@ -51,12 +55,17 @@ function getPlayerId(): string {
 let ws: WebSocket | null = null;
 let retry = 0;
 let connectTimer: number | undefined;
+let retryTimer: number | undefined;
+let pongTimer: number | undefined;
+let pendingTimer: number | undefined;
 
 function connect() {
+  clearTimeout(retryTimer);
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const sock = new WebSocket(`${proto}://${location.host}/ws`);
   ws = sock;
-  S.net = "connecting";
+  if (S.net !== "offline") S.net = "connecting";
   clearTimeout(connectTimer);
   connectTimer = window.setTimeout(() => {
     if (sock.readyState !== WebSocket.OPEN) {
@@ -69,37 +78,129 @@ function connect() {
     clearTimeout(connectTimer);
     retry = 0;
     S.net = "online";
-    sendMsg({ type: "hello", playerId: S.playerId, room: localStorage.getItem("kh.room") ?? undefined });
+    sock.send(JSON.stringify({ type: "hello", playerId: S.playerId, room: localStorage.getItem("kh.room") ?? undefined }));
     render();
   };
   sock.onmessage = (e) => onServer(JSON.parse(e.data) as ServerMessage);
   sock.onclose = () => {
     if (ws !== sock) return;
-    S.net = S.net === "online" ? "connecting" : "offline";
+    ws = null;
+    clearTimeout(pongTimer);
+    if (S.net === "online") S.net = "connecting";
+    setPending(false);
     render();
+    // 0.5秒, 1秒, 2秒, 4秒, 8秒… と間隔をあけてつなぎ直す
+    const delay = Math.min(8000, 500 * 2 ** retry);
     retry = Math.min(retry + 1, 5);
-    setTimeout(connect, retry * 2000);
+    retryTimer = window.setTimeout(connect, delay);
   };
 }
 
-function sendMsg(m: ClientMessage) {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
-  else toast("サーバーにつながっていません。少し待ってからもう一度どうぞ");
+/** つながっているか確かめ、返事がなければすぐつなぎ直す（スマホの復帰時など） */
+function checkConnection() {
+  if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+    retry = 0;
+    connect();
+    return;
+  }
+  if (ws.readyState !== WebSocket.OPEN) return;
+  const sock = ws;
+  sock.send(JSON.stringify({ type: "ping" }));
+  clearTimeout(pongTimer);
+  pongTimer = window.setTimeout(() => {
+    if (ws === sock) {
+      sock.close();
+      // close イベントが遅れても待たずにつなぎ直す
+      ws = null;
+      retry = 0;
+      S.net = "connecting";
+      render();
+      connect();
+    }
+  }, 3000);
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") checkConnection();
+});
+window.addEventListener("online", () => checkConnection());
+window.addEventListener("pageshow", (e) => {
+  if ((e as PageTransitionEvent).persisted) checkConnection();
+});
+
+function sendMsg(m: ClientMessage): boolean {
+  if (ws?.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(m));
+    return true;
+  }
+  toast("サーバーにつながっていません。つなぎ直しています…");
+  checkConnection();
+  return false;
+}
+
+/** 行動を送ってから返事が来るまでは、確定ボタンを押せないようにする */
+function setPending(on: boolean) {
+  S.pending = on;
+  clearTimeout(pendingTimer);
+  if (on) pendingTimer = window.setTimeout(() => {
+    S.pending = false;
+    render();
+  }, 8000);
 }
 
 function onServer(m: ServerMessage) {
+  if (m.type === "pong") {
+    clearTimeout(pongTimer);
+    return;
+  }
   if (m.type === "room") {
+    // 古い状態が後から届いたら無視する
+    if (S.room && S.room.code === m.room.code && m.room.version < S.room.version) return;
+    const prev = S.room?.game ?? null;
     S.room = m.room;
     S.local = null;
     localStorage.setItem("kh.room", m.room.code);
+    setPending(false);
+    noticeChanges(prev, m.room.game);
     syncSelectionReset(m.room.game);
   } else if (m.type === "left") {
     S.room = null;
+    setPending(false);
     localStorage.removeItem("kh.room");
+    document.title = BASE_TITLE;
   } else if (m.type === "error") {
+    setPending(false);
     toast(m.message);
   }
   render();
+}
+
+const BASE_TITLE = document.title;
+
+/** 盤面の変化を知らせる：仲間の行動の結果、自分の番が来たこと */
+function noticeChanges(prev: GameView | null, next: GameView | null) {
+  if (!next) {
+    document.title = BASE_TITLE;
+    return;
+  }
+  // 同じゲームの続きか（新しいゲームなら通知しない）
+  const sameGame = !!prev && next.logSeq >= prev.logSeq && !!prev.log[0] &&
+    next.log.some((l) => l.n === prev.log[0].n && l.text === prev.log[0].text);
+  if (sameGame && next.logSeq > prev!.logSeq) {
+    S.flash = { seq: next.logSeq, at: Date.now() };
+    window.setTimeout(render, FLASH_MS + 50);
+    const actor = next.lastAction?.actor;
+    const turnNow = next.me >= 0 && next.turn === next.me && next.phase !== "won" && next.phase !== "lost";
+    if (actor !== undefined && actor !== next.me && next.log[0]) toast(next.log[0].text + (turnNow ? "｜あなたの番です" : ""));
+  }
+  const ended = next.phase === "won" || next.phase === "lost";
+  const myTurn = next.me >= 0 && next.turn === next.me && !ended;
+  const wasMyTurn = sameGame && prev!.me >= 0 && prev!.turn === prev!.me && prev!.phase !== "won" && prev!.phase !== "lost";
+  if (myTurn && !wasMyTurn) {
+    navigator.vibrate?.(120);
+    if (!(next.lastAction && next.lastAction.actor !== next.me)) toast(next.phase === "setup" ? "番号札を出す番です" : "あなたの手番です");
+  }
+  document.title = myTurn ? `● あなたの番｜${BASE_TITLE}` : BASE_TITLE;
 }
 
 /** 手番や盤面が変わったら選択を解除する */
@@ -189,6 +290,9 @@ function render() {
   else if (g) html = gameScreen(g);
   else if (S.room) html = lobbyScreen(S.room);
   else html = homeScreen();
+  if (S.room && !S.local && S.net !== "online") {
+    html = `<div class="netbar" role="status">${S.net === "offline" ? "サーバーにつながりません。つなぎ直しています…" : "再接続しています…"}</div>` + html;
+  }
   if (S.toast) html += `<div class="toast" role="status">${esc(S.toast)}</div>`;
   app.innerHTML = html;
 }
@@ -310,7 +414,11 @@ function stripHtml(g: GameView): string {
   </div>`;
 }
 
-function tileHtml(w: WireView, opts: { own: boolean; pick: boolean; sel: boolean; reveal: boolean }): string {
+function flashing(g: GameView, id: number): boolean {
+  return !!g.lastAction && g.lastAction.wires.includes(id) && S.flash.seq === g.logSeq && Date.now() - S.flash.at < FLASH_MS;
+}
+
+function tileHtml(w: WireView, opts: { own: boolean; pick: boolean; sel: boolean; reveal: boolean; flash?: string }): string {
   const known = !!w.color;
   let cls = "tile";
   let face = "";
@@ -327,6 +435,7 @@ function tileHtml(w: WireView, opts: { own: boolean; pick: boolean; sel: boolean
   if (opts.pick) cls += " pick";
   if (opts.pick && (opts.own ? S.mine === null : S.mine !== null)) cls += " hint";
   if (opts.sel) cls += " sel";
+  if (opts.flash) cls += ` flash ${opts.flash}`;
   const tag = w.token ? `<span class="tag">札${w.token.kind === "parity" ? " " + tokenLabel(w.token) : ""}</span>` : "";
   const desc = known ? `${face}${w.cut ? "（切断済み）" : ""}` : w.token ? `番号札 ${tokenLabel(w.token)}` : "裏向き";
   const attrs = opts.pick ? `data-act="wire:${w.id}" aria-pressed="${opts.sel}"` : `tabindex="-1" aria-disabled="true"`;
@@ -356,7 +465,14 @@ function pickable(g: GameView, w: WireView, own: boolean): boolean {
 function rackHtml(g: GameView, p: PlayerView, own: boolean, reveal = false): string {
   const dense = p.wires.length > 8 ? " dense" : "";
   const tiles = p.wires
-    .map((w) => tileHtml(w, { own, reveal, pick: pickable(g, w, own), sel: S.mine === w.id || S.targets.includes(w.id) }))
+    .map((w) =>
+      tileHtml(w, {
+        own, reveal,
+        pick: pickable(g, w, own),
+        sel: S.mine === w.id || S.targets.includes(w.id),
+        flash: flashing(g, w.id) ? `f-${g.lastAction!.tone}` : undefined,
+      }),
+    )
     .join("");
   return `<div class="rackwrap"><div class="rack${dense}" style="min-width:${p.wires.length * 30}px">${tiles}</div></div>`;
 }
@@ -368,7 +484,8 @@ function seatHtml(g: GameView, p: PlayerView, idx: number, own: boolean): string
   return `<div class="seat ${turn ? "turn" : ""}">
     <div class="seat-h">${avatar(p.seat)}<b>${who}</b><span class="pill">${esc(CHARACTERS[p.seat % 5].name)}</span>
       ${turn ? `<span class="pill">${g.phase === "setup" ? "番号札" : "手番"}</span>` : ""}
-      ${p.usedDouble ? `<span class="pill">W済</span>` : ""}${empty ? `<span class="pill">完了</span>` : ""}</div>
+      ${p.usedDouble ? `<span class="pill">W済</span>` : ""}${empty ? `<span class="pill">完了</span>` : ""}
+      ${S.room && !S.local && S.room.members.find((m) => m.id === p.id)?.connected === false ? `<span class="pill off">接続待ち</span>` : ""}</div>
     ${rackHtml(g, p, own)}</div>`;
 }
 
@@ -406,14 +523,15 @@ function dockHtml(g: GameView, me: PlayerView | null, myTurn: boolean): string {
   if (!me) return "";
   if (!myTurn) {
     const cur = g.players[g.turn];
-    return `<div class="dock"><p class="guide" style="margin:0">${esc(cur.name)}の${g.phase === "setup" ? "番号札" : "手番"}を待っています。相談は自由、自分の数字をそのまま言うのは禁止です。</p></div>`;
+    const away = S.room && !S.local && S.room.members.find((m) => m.id === cur.id)?.connected === false;
+    return `<div class="dock"><p class="guide" style="margin:0">${esc(cur.name)}の${g.phase === "setup" ? "番号札" : "手番"}を待っています。${away ? `${esc(cur.name)}さんの接続が切れています。同じ端末で開き直すと続きから戻れます。` : "相談は自由、自分の数字をそのまま言うのは禁止です。"}</p></div>`;
   }
   if (g.phase === "setup") {
     const mode = g.config.tokenMode === "parity" ? "偶奇だけが" : "数字が";
     const sel = me.wires.find((w) => w.id === S.mine);
     const guide = sel ? `「${wireLabel(sel)}」に番号札を出します（仲間には${mode}見えます）` : `番号札を出す自分の青いコードを1本タップしてください`;
     return `<div class="dock"><p class="guide">${esc(guide)}</p>
-      <button class="primary" data-act="confirm" aria-disabled="${!sel}">番号札を出す</button></div>`;
+      <button class="primary" data-act="confirm" aria-disabled="${!sel || S.pending}">${S.pending ? "送信中…" : "番号札を出す"}</button></div>`;
   }
 
   const doubleOk = g.config.doubleAllowed && !me.usedDouble;
@@ -458,7 +576,7 @@ function dockHtml(g: GameView, me: PlayerView | null, myTurn: boolean): string {
     ready = redOk;
   }
   return `<div class="dock">${tabs}${steps}<p class="guide">${esc(guide)}</p>
-    <button class="primary" data-act="confirm" aria-disabled="${!ready}">${esc(btn)}</button></div>`;
+    <button class="primary" data-act="confirm" aria-disabled="${!ready || S.pending}">${S.pending ? "送信中…" : esc(btn)}</button></div>`;
 }
 
 function blindScreen(): string {
@@ -639,9 +757,12 @@ function confirm(g: GameView) {
     action = { type: "double", mine: S.mine, targets: [S.targets[0], S.targets[1]] };
   else if (S.tab === "solo" && S.mine !== null) action = { type: "solo", mine: S.mine };
   else if (S.tab === "red") action = { type: "revealRed" };
-  if (!action) return;
+  if (!action || S.pending) return;
   if (S.local) return localAct(action);
-  sendMsg({ type: "act", action });
+  if (sendMsg({ type: "act", action })) {
+    setPending(true);
+    render();
+  }
 }
 
 // ---------------------------------------------------------------- ローカルモード
@@ -663,6 +784,8 @@ function localAct(action: Action) {
   const r = applyAction(g, g.players[g.turn].id, action);
   if (!r.ok) return toast(r.error);
   L.game = r.state;
+  S.flash = { seq: r.state.logSeq, at: Date.now() };
+  window.setTimeout(render, FLASH_MS + 50);
   if (r.state.phase === "won" && r.state.config.mission) {
     S.localCleared = Math.max(S.localCleared, r.state.config.mission);
     localStorage.setItem("kh.localCleared", String(S.localCleared));

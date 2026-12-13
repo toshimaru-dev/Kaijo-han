@@ -20,7 +20,7 @@ npm test         # ルールのテスト
 
 http://localhost:8787 を開く。本番用は `npm run build && npm start`。
 
-サーバーを再起動すると進行中の部屋は消える（状態はメモリのみ）。
+部屋の状態は `data/rooms.json` に保存され、サーバーを再起動しても続きから遊べる（保存先は環境変数 `DATA_FILE` で変更可）。
 
 ## 公開
 

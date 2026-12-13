@@ -40,8 +40,22 @@ export function cleanName(name: unknown): string {
 
 export type Outcome = { ok: true; room: Room } | { ok: false; error: string };
 
+/**
+ * 実際にホスト操作ができる人。本来のホストが（猶予を過ぎて）不在なら、
+ * つながっている参加者のうち一番先に入った人が引き継ぐ
+ */
+export function effectiveHost(room: Room, present: ReadonlySet<string>): string {
+  if (present.has(room.hostId)) return room.hostId;
+  return room.members.find((m) => present.has(m.id))?.id ?? room.hostId;
+}
+
 /** プレイヤーが送ったメッセージを処理する。部屋が変われば version を上げる */
-export function handle(playerId: string, roomCode: string | null, msg: ClientMessage): Outcome {
+export function handle(
+  playerId: string,
+  roomCode: string | null,
+  msg: ClientMessage,
+  present: ReadonlySet<string> = new Set([playerId]),
+): Outcome {
   if (msg.type === "create") {
     const name = cleanName(msg.name);
     if (!name) return { ok: false, error: "名前を入力してください" };
@@ -56,6 +70,7 @@ export function handle(playerId: string, roomCode: string | null, msg: ClientMes
       touchedAt: Date.now(),
     };
     rooms.set(room.code, room);
+    onChange();
     return { ok: true, room };
   }
 
@@ -75,7 +90,7 @@ export function handle(playerId: string, roomCode: string | null, msg: ClientMes
 
   const room = roomCode ? getRoom(roomCode) : undefined;
   if (!room) return { ok: false, error: "部屋に入っていません" };
-  const isHost = room.hostId === playerId;
+  const isHost = effectiveHost(room, present) === playerId;
   const member = room.members.find((m) => m.id === playerId);
   if (!member) return { ok: false, error: "この部屋の参加者ではありません" };
 
@@ -87,9 +102,10 @@ export function handle(playerId: string, roomCode: string | null, msg: ClientMes
       room.members = room.members.filter((m) => m.id !== playerId);
       if (room.members.length === 0) {
         rooms.delete(room.code);
+        onChange();
         return { ok: true, room };
       }
-      if (isHost) room.hostId = room.members[0].id;
+      if (room.hostId === playerId) room.hostId = room.members[0].id;
       return bump(room);
     }
     case "select": {
@@ -151,13 +167,14 @@ function ended(g: GameState) {
 function bump(room: Room): Outcome {
   room.version += 1;
   room.touchedAt = Date.now();
+  onChange();
   return { ok: true, room };
 }
 
-export function viewOf(room: Room, viewerId: string, connected: Set<string>): RoomView {
+export function viewOf(room: Room, viewerId: string, connected: ReadonlySet<string>, present: ReadonlySet<string>): RoomView {
   return {
     code: room.code,
-    hostId: room.hostId,
+    hostId: effectiveHost(room, present),
     you: viewerId,
     members: room.members.map((m) => ({ id: m.id, name: m.name, connected: connected.has(m.id) })),
     selection: room.selection,
@@ -167,8 +184,31 @@ export function viewOf(room: Room, viewerId: string, connected: Set<string>): Ro
   };
 }
 
+// ---------------------------------------------------------------- 保存と復元
+
+/** 全部屋を JSON にする（サーバー再起動で部屋が消えないように保存する） */
+export function snapshot(): string {
+  return JSON.stringify({ v: 1, rooms: [...rooms.values()] });
+}
+
+export function restore(json: string): number {
+  const data = JSON.parse(json) as { v: number; rooms: Room[] };
+  if (data.v !== 1 || !Array.isArray(data.rooms)) return 0;
+  rooms.clear();
+  for (const r of data.rooms) if (r && typeof r.code === "string") rooms.set(r.code, r);
+  return rooms.size;
+}
+
+/** 部屋の内容が変わったら呼ばれる（保存のきっかけ） */
+let onChange: () => void = () => {};
+export function setOnChange(fn: () => void) {
+  onChange = fn;
+}
+
 /** 長く使われていない部屋を消す */
 export function sweep(maxIdleMs = 6 * 60 * 60 * 1000) {
   const now = Date.now();
-  for (const [code, r] of rooms) if (now - r.touchedAt > maxIdleMs) rooms.delete(code);
+  let removed = 0;
+  for (const [code, r] of rooms) if (now - r.touchedAt > maxIdleMs) (rooms.delete(code), removed++);
+  if (removed) onChange();
 }
