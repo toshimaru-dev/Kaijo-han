@@ -43,7 +43,19 @@ const S = {
   lastGameKey: "",
   pending: false,
   flash: { seq: 0, at: 0 },
+  /** スマホで大きく見せる仲間（席の番号）。null なら自動 */
+  focus: null as number | null,
+  /** 自分の番になった時刻（手番の切り替わり演出に使う） */
+  turnInAt: 0,
+  /** 結果画面に入った時刻と、そのゲームの印（演出を一度だけにする） */
+  resultAt: 0,
+  resultKey: "",
+  theme: (localStorage.getItem("kh.theme") ?? "os") as "os" | "light" | "dark",
 };
+
+const wideMq = window.matchMedia("(min-width: 960px)");
+const isWide = () => wideMq.matches;
+wideMq.addEventListener("change", () => render());
 
 const FLASH_MS = 2400;
 
@@ -205,6 +217,7 @@ function noticeChanges(prev: GameView | null, next: GameView | null) {
   const myTurn = next.me >= 0 && next.turn === next.me && !ended;
   const wasMyTurn = sameGame && prev!.me >= 0 && prev!.turn === prev!.me && prev!.phase !== "won" && prev!.phase !== "lost";
   if (myTurn && !wasMyTurn) {
+    S.turnInAt = Date.now();
     navigator.vibrate?.(120);
     if (!(next.lastAction && next.lastAction.actor !== next.me)) toast(next.phase === "setup" ? "番号札を出す番です" : "あなたの手番です");
   }
@@ -223,8 +236,10 @@ function syncSelectionReset(g: GameView | null) {
 }
 
 let toastTimer: number | undefined;
+const live = document.getElementById("live");
 function toast(msg: string) {
   S.toast = msg;
+  if (live) live.textContent = msg;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     S.toast = "";
@@ -306,27 +321,61 @@ const app = document.getElementById("app")!;
 
 function render() {
   const g = currentGame();
+  validateSelection(g);
+  const ended = !!g && (g.phase === "won" || g.phase === "lost");
+  if (ended) {
+    const key = `${g!.logSeq}:${g!.phase}:${g!.config.mission}`;
+    if (key !== S.resultKey) {
+      S.resultKey = key;
+      S.resultAt = Date.now();
+    }
+  }
+  const blind = !!S.local && needsBlind(S.local);
   let html: string;
-  if (S.local && needsBlind(S.local)) html = blindScreen();
-  else if (g && (g.phase === "won" || g.phase === "lost")) html = resultScreen(g);
+  if (blind) html = blindScreen(); // 前の人の手札は DOM ごと外す
+  else if (g && ended) html = resultScreen(g);
   else if (g) html = gameScreen(g);
   else if (S.room) html = lobbyScreen(S.room);
   else html = homeScreen();
   if (S.room && !S.local && S.net !== "online") {
-    html = `<div class="netbar" role="status">${S.net === "offline" ? "サーバーにつながりません。つなぎ直しています…" : "再接続しています…"}</div>` + html;
+    html = `<div class="netbar" role="alert">！ ${S.net === "offline" ? "サーバーにつながりません。つなぎ直しています…" : "再接続しています…"}</div>` + html;
   }
-  if (S.toast) html += `<div class="toast" role="status">${esc(S.toast)}</div>`;
+  if (S.toast) html += `<div class="toast" aria-hidden="true">${esc(S.toast)}</div>`;
+
+  // 描き直しても、牌の列のスクロール位置は保つ（仲間ごと）
+  for (const el of app.querySelectorAll<HTMLElement>("[data-scroll]")) scrollMemo.set(el.dataset.scroll!, [el.scrollLeft, el.scrollTop]);
   app.innerHTML = html;
-  // ゲーム中だけ、広い画面で2列のレイアウトを使う
-  app.classList.toggle("wide", !!g && g.phase !== "won" && g.phase !== "lost" && !(S.local && needsBlind(S.local)));
+  for (const el of app.querySelectorAll<HTMLElement>("[data-scroll]")) {
+    const m = scrollMemo.get(el.dataset.scroll!);
+    if (m) {
+      el.scrollLeft = m[0];
+      el.scrollTop = m[1];
+    }
+  }
+  // ゲーム中の広い画面は2列
+  app.classList.toggle("wide", !!g && !ended && !blind && isWide());
+  // 通知が固定の操作欄に重ならないよう、操作欄の高さを渡す
+  const dock = !isWide() ? app.querySelector<HTMLElement>(".m-game .dock") : null;
+  document.documentElement.style.setProperty("--dock-h", dock ? `${dock.offsetHeight}px` : "0px");
+}
+
+const scrollMemo = new Map<string, [number, number]>();
+
+/** 盤面が変わって無効になった選択を取り消す */
+function validateSelection(g: GameView | null) {
+  if (!g || g.me < 0) return;
+  const me = g.players[g.me];
+  if (S.mine !== null && !me.wires.some((w) => w.id === S.mine && !w.cut)) S.mine = null;
+  const live = new Set(g.players.flatMap((p) => p.wires.filter((w) => !w.cut).map((w) => w.id)));
+  if (S.targets.some((id) => !live.has(id))) S.targets = S.targets.filter((id) => live.has(id));
 }
 
 function homeScreen(): string {
   const net =
     S.net === "online" ? "" : S.net === "connecting" ? "サーバーに接続しています…" : "サーバーに接続できません。ローカルモードは使えます";
   return `<div class="body">
-    <div class="stack" style="margin:8px 0 14px">${[0, 1, 2, 3, 4].map((i) => avatar(i)).join("")}</div>
-    <h2>解除班 オンライン</h2>
+    <div class="stack hero-avatars">${[0, 1, 2, 3, 4].map((i) => avatar(i)).join("")}</div>
+    <div class="hero"><h1>解除班 オンライン</h1>${waveSvg(0.3)}</div>
     <p class="sub">2〜5人で声を持ち寄り、仲間のコードの数字を推理して起爆装置を止めよう。</p>
     <label class="f" for="name">あなたの名前</label>
     <input class="t" id="name" data-bind="name" maxlength="12" autocomplete="nickname" value="${esc(S.name)}">
@@ -360,7 +409,13 @@ function homeScreen(): string {
     <div style="height:8px"></div>
     <button class="secondary" data-act="local-start">ローカルで開始</button>
     ${howTo()}
+    ${themeHtml()}
   </div>`;
+}
+
+function themeHtml(): string {
+  const b = (v: typeof S.theme, lab: string) => `<button data-act="theme:${v}" aria-pressed="${S.theme === v}">${lab}</button>`;
+  return `<div class="theme" role="group" aria-label="画面の色">色：${b("os", "OS")}${b("light", "ライト")}${b("dark", "ダーク")}</div>`;
 }
 
 function howTo(): string {
@@ -412,8 +467,8 @@ function lobbyScreen(r: RoomView): string {
   const startLabel = n < 2 ? "2人以上で開始できます" : `${Math.min(n, 5)}人で開始`;
   return `<div class="body">
     <p class="sub" style="margin:0;text-align:center">ルームコード</p>
-    <div class="code" aria-label="ルームコード ${esc(r.code.split("").join(" "))}">${esc(r.code)}</div>
-    <button class="secondary" data-act="copy" style="margin-bottom:14px">コードをコピー</button>
+    <div class="coderow"><div class="code" aria-label="ルームコード ${esc(r.code.split("").join(" "))}">${esc(r.code)}</div>
+      <button class="secondary" data-act="copy">コードをコピー</button></div>
     <div class="card" style="padding:4px 14px">${members}
       ${n < 5 ? `<div class="list-row" style="color:var(--ink2)"><div class="avatar" style="border-style:dashed;opacity:.5"></div><span>参加を待っています…</span></div>` : ""}
     </div>
@@ -425,38 +480,62 @@ function lobbyScreen(r: RoomView): string {
     ${host ? `<button class="primary" data-act="start" aria-disabled="${n < 2}">${startLabel}</button>` : `<p class="sub" style="text-align:center">ホストの開始を待っています</p>`}
     <div style="text-align:center"><button class="link" data-act="leave">部屋から出る</button></div>
     ${howTo()}
+    ${themeHtml()}
   </div>`;
 }
 
-function stripHtml(g: GameView): string {
+// ---------------------------------------------------------------- ゲーム画面の部品
+
+/** 波形（架空の会話補助具）。緊張が高いほど振れ幅が大きい */
+function waveSvg(level: number, cls = ""): string {
+  const amp = 3 + Math.max(0, Math.min(1, level)) * 9;
+  const pts: string[] = [];
+  for (let x = 0; x <= 200; x += 5) {
+    const env = Math.sin((x / 200) * Math.PI);
+    const y = 20 + amp * env * Math.sin(x / 9) * (0.7 + 0.3 * Math.sin(x / 23));
+    pts.push(`${x},${y.toFixed(1)}`);
+  }
+  return `<svg class="wave ${cls}" viewBox="0 -4 200 48" aria-hidden="true"><path class="base" d="M0,20 H200"/><path d="M${pts.join(" L")}"/></svg>`;
+}
+
+const tension = (g: GameView) => (g.config.mistakeLimit ? g.mistakes / g.config.mistakeLimit : 0);
+
+function stripHtml(g: GameView, wide: boolean): string {
   const c = cutCountsView(g);
-  const cols: string[] = [];
-  for (let v = 1; v <= g.config.maxBlue; v++) {
-    const k = String(v);
-    const n = c[k] ?? 0;
-    cols.push(n >= 4 ? `<span class="done"><b>${v}</b>済</span>` : `<span><b>${v}</b>${n}/4</span>`);
-  }
-  if (g.config.yellow > 0) {
-    const n = c["黄"] ?? 0;
-    cols.push(n >= g.config.yellow ? `<span class="done"><b>黄</b>済</span>` : `<span><b>黄</b>${n}/${g.config.yellow}</span>`);
-  }
-  const fuse = Array.from({ length: g.config.mistakeLimit }, (_, i) => `<i class="${i < g.mistakes ? "on" : ""}"></i>`).join("");
-  const left = g.config.turnLimit !== null ? `残り <b>${g.config.turnLimit - g.turnsUsed}</b>手` : `${g.turnsUsed}手目`;
+  const cells: string[] = [];
+  const cell = (lab: string, n: number, total: number, name: string) => {
+    const done = n >= total;
+    return `<span class="cell ${done ? "done" : ""}" aria-label="${name} ${n}/${total}${done ? " 完了" : ""}"><b>${lab}</b>${n}/${total}${done ? " ✓" : ""}</span>`;
+  };
+  for (let v = 1; v <= g.config.maxBlue; v++) cells.push(cell(String(v), c[String(v)] ?? 0, 4, `${v}`));
+  if (g.config.yellow > 0) cells.push(cell("黄", c["黄"] ?? 0, g.config.yellow, "黄"));
+  const cols = wide || cells.length <= 6 ? cells.length : Math.ceil(cells.length / 2);
+  const lim = g.config.mistakeLimit;
+  const fuse = Array.from({ length: lim }, (_, i) => `<i class="${i < g.mistakes ? "on" : ""}"></i>`).join("");
+  const leftMiss = lim - g.mistakes;
+  const warn = leftMiss === 1 ? `<span class="warn">！ あと1回</span>` : "";
+  let turns: string;
+  if (g.config.turnLimit !== null) {
+    const rest = g.config.turnLimit - g.turnsUsed;
+    turns = `<span class="turns">残り <b>${rest}</b>手${rest <= g.players.length ? ` <span class="warn">！</span>` : ""}</span>`;
+  } else turns = `<span class="turns">${g.turnsUsed}手目</span>`;
   const title = g.config.mission ? `M${g.config.mission} ${g.config.name}` : "カスタム";
-  return `<div class="strip">
-    <div class="strip-top"><b>${esc(title)}</b>
-      <span class="fuse" role="img" aria-label="起爆装置 ${g.mistakes}/${g.config.mistakeLimit}">${fuse}<span style="margin-left:4px">${g.mistakes}/${g.config.mistakeLimit}</span></span>
-      <span>${left}</span></div>
-    <div class="counts" style="grid-template-columns:repeat(${cols.length},1fr)" aria-label="値ごとの切断数">${cols.join("")}</div>
-    ${g.log[0] ? `<div class="log1">直前：${esc(g.log[0].text)}</div>` : ""}
-  </div>`;
+  return `<header class="status">
+    <div class="status-top"><b>${esc(title)}</b>
+      <span class="gauge" role="img" aria-label="起爆装置 ${g.mistakes}/${lim}${leftMiss === 1 ? "、あと1回で爆発" : ""}">${fuse}<span style="margin-left:4px">${g.mistakes}/${lim}</span>${warn}</span>
+      ${turns}</div>
+    <div class="counts" style="grid-template-columns:repeat(${cols},1fr)" aria-label="数字ごとの切断数">${cells.join("")}</div>
+    ${g.log[0] ? `<div class="last">直前：${esc(g.log[0].text)}</div>` : ""}
+  </header>`;
 }
 
 function flashing(g: GameView, id: number): boolean {
   return !!g.lastAction && g.lastAction.wires.includes(id) && S.flash.seq === g.logSeq && Date.now() - S.flash.at < FLASH_MS;
 }
 
-function tileHtml(w: WireView, opts: { own: boolean; pick: boolean; sel: boolean; reveal: boolean; flash?: string }): string {
+interface TileOpts { owner: PlayerView; pos: number; own: boolean; pick: boolean; sel: boolean; flash?: "ok" | "ng" | "info" }
+
+function tileHtml(w: WireView, o: TileOpts): string {
   const known = !!w.color;
   let cls = "tile";
   let face = "";
@@ -470,20 +549,24 @@ function tileHtml(w: WireView, opts: { own: boolean; pick: boolean; sel: boolean
     cls += " back";
   }
   if (w.cut) cls += " cut";
-  if (opts.pick) cls += " pick";
-  if (opts.pick && (opts.own ? S.mine === null : S.mine !== null)) cls += " hint";
-  if (opts.sel) cls += " sel";
-  if (opts.flash) cls += ` flash ${opts.flash}`;
-  const tag = w.token
-    ? `<span class="tag">札${w.token.kind === "parity" ? " " + tokenLabel(w.token) : ""}</span>`
-    : "";
-  const desc = known
-    ? `${face}${w.cut ? "（切断済み）" : ""}`
+  if (o.pick) cls += " pick";
+  if (o.pick && (o.own ? S.mine === null : S.mine !== null)) cls += " hint";
+  if (o.sel) cls += " sel";
+  if (o.flash) cls += ` fx-${o.flash}${Date.now() - S.flash.at < 450 ? " fx-now" : ""}`;
+  const tag = w.token ? `<span class="tag">札${w.token.kind === "parity" ? " " + tokenLabel(w.token) : ""}</span>` : "";
+  const mark = o.flash ? `<span class="mark" aria-hidden="true">${o.flash === "ok" ? "✓" : o.flash === "ng" ? "！" : "・"}</span>` : "";
+  const chk = o.sel ? `<span class="chk" aria-hidden="true">✓</span>` : "";
+  const cutlab = w.cut ? `<span class="cutlab">切済</span>` : "";
+  // 読み上げ：席名、小さい方から何本目、見えている情報だけ（伏せた値は含めない）
+  const what = known
+    ? `${w.color === "blue" ? "青" : ""}${face}`
     : w.token
-      ? `番号札 ${tokenLabel(w.token)}`
+      ? `裏向き、番号札 ${tokenLabel(w.token)}`
       : "裏向き";
-  const attrs = opts.pick ? `data-act="wire:${w.id}" aria-pressed="${opts.sel}"` : `tabindex="-1" aria-disabled="true"`;
-  return `<button class="${cls}" ${attrs} aria-label="${esc(desc)}">${esc(face)}${tag}</button>`;
+  const state = [w.cut ? "切断済み" : "", o.sel ? "選択中" : "", o.flash === "ok" ? "直前に当たり" : o.flash === "ng" ? "直前に外れ" : ""].filter(Boolean).join("、");
+  const label = `${o.own ? "自分" : o.owner.name}の小さい方から${o.pos + 1}本目：${what}${state ? "、" + state : ""}`;
+  const attrs = o.pick ? `data-act="wire:${w.id}" aria-pressed="${o.sel}"` : `aria-disabled="true"`;
+  return `<button class="${cls}" ${attrs} aria-label="${esc(label)}"><span class="v">${esc(face)}</span>${tag}${cutlab}${mark}${chk}</button>`;
 }
 
 function myRole(g: GameView): { me: PlayerView | null; myTurn: boolean } {
@@ -491,9 +574,12 @@ function myRole(g: GameView): { me: PlayerView | null; myTurn: boolean } {
   return { me, myTurn: !!me && g.turn === g.me };
 }
 
+/** サーバーにつながっていないあいだは操作しない（オンラインのみ） */
+const offline = () => !!S.room && !S.local && S.net !== "online";
+
 function pickable(g: GameView, w: WireView, own: boolean): boolean {
   const { me, myTurn } = myRole(g);
-  if (!me || !myTurn || w.cut || g.phase === "won" || g.phase === "lost") return false;
+  if (!me || !myTurn || w.cut || g.phase === "won" || g.phase === "lost" || offline()) return false;
   if (g.phase === "setup") return own && w.color === "blue";
   if (S.tab === "ask") return own ? w.color !== "red" : true;
   if (S.tab === "double") {
@@ -506,106 +592,220 @@ function pickable(g: GameView, w: WireView, own: boolean): boolean {
   return false;
 }
 
-function rackHtml(g: GameView, p: PlayerView, own: boolean, reveal = false): string {
-  const dense = p.wires.length > 8 ? " dense" : "";
+function rackHtml(g: GameView, p: PlayerView, own: boolean, asc = !own): string {
   const tiles = p.wires
-    .map((w) =>
+    .map((w, i) =>
       tileHtml(w, {
-        own, reveal,
+        owner: p, pos: i, own,
         pick: pickable(g, w, own),
         sel: S.mine === w.id || S.targets.includes(w.id),
-        flash: flashing(g, w.id) ? `f-${g.lastAction!.tone}` : undefined,
+        flash: flashing(g, w.id) ? g.lastAction!.tone : undefined,
       }),
     )
     .join("");
-  return `<div class="rackwrap"><div class="rack${dense}" style="min-width:${p.wires.length * 30}px">${tiles}</div></div>`;
+  return `<div class="rackwrap" data-scroll="p:${esc(p.id)}"><div class="rack">${asc ? `<span class="asc" aria-hidden="true">小</span>` : ""}${tiles}</div></div>`;
 }
 
-function seatHtml(g: GameView, p: PlayerView, idx: number, own: boolean): string {
+function badges(g: GameView, p: PlayerView, idx: number): string {
   const turn = g.turn === idx && g.phase !== "won" && g.phase !== "lost";
   const empty = p.wires.every((w) => w.cut);
-  const who = own ? `${esc(p.name)}（あなた）` : esc(p.name);
-  return `<div class="seat ${turn ? "turn" : ""}">
-    <div class="seat-h">${avatar(p.seat)}<b>${who}</b><span class="pill">${esc(cpuLabel(p) ?? CHARACTERS[p.seat % 5].name)}</span>
-      ${turn ? `<span class="pill">${g.phase === "setup" ? "番号札" : "手番"}</span>` : ""}
-      ${p.usedDouble ? `<span class="pill">W済</span>` : ""}${empty ? `<span class="pill">完了</span>` : ""}
-      ${(p.claims ?? []).length ? `<span class="pill" title="外したときに口にした値。持っていることだけが分かります" aria-label="${esc(p.name)}は${p.claims.map(tokenLabel).join("、")}を持っている">宣言 ${p.claims.map((t) => esc(tokenLabel(t))).join("・")}</span>` : ""}
-      ${S.room && !S.local && S.room.members.find((m) => m.id === p.id)?.connected === false ? `<span class="pill off">接続待ち</span>` : ""}</div>
-    ${rackHtml(g, p, own)}</div>`;
+  const away = S.room && !S.local && S.room.members.find((m) => m.id === p.id)?.connected === false;
+  return [
+    `<span class="pill">${esc(cpuLabel(p) ?? CHARACTERS[p.seat % 5].name)}</span>`,
+    turn ? `<span class="pill turn">▶ ${g.phase === "setup" ? "番号札" : "手番"}</span>` : "",
+    p.usedDouble ? `<span class="pill">W済</span>` : "",
+    empty ? `<span class="pill">✓ 完了</span>` : "",
+    (p.claims ?? []).length
+      ? `<span class="pill claim" title="外したときに口にした値。持っていることだけが分かります" aria-label="${esc(p.name)}は${p.claims.map(tokenLabel).join("、")}を持っている">宣言 ${p.claims.map((t) => esc(tokenLabel(t))).join("・")}</span>`
+      : "",
+    away ? `<span class="pill off">！ 接続待ち</span>` : "",
+  ].join("");
 }
 
-function orderedSeats(g: GameView): number[] {
-  const n = g.players.length;
-  const start = g.me >= 0 ? g.me : 0;
-  return Array.from({ length: n }, (_, k) => (start + k) % n);
+function seatHtml(g: GameView, idx: number, extraCls = ""): string {
+  const p = g.players[idx];
+  const own = idx === g.me;
+  const turn = g.turn === idx && g.phase !== "won" && g.phase !== "lost";
+  const who = own ? `${esc(p.name)}（あなた）` : esc(p.name);
+  return `<section class="seat ${turn ? "turn" : ""} ${extraCls}" aria-label="${esc(p.name)}の席">
+    <div class="seat-h">${avatar(p.seat)}<b>${who}</b>${badges(g, p, idx)}</div>
+    ${rackHtml(g, p, own)}</section>`;
 }
+
+type Pos = "top" | "topL" | "topR" | "left" | "right";
+/** 自分を手前にした座席。手番の順に、左 → 奥 → 右 と時計回りに並べる（手番が回っても動かない） */
+function seatLayout(g: GameView): { idx: number; pos: Pos }[] {
+  const n = g.players.length;
+  const base = g.me >= 0 ? g.me : 0;
+  const others = Array.from({ length: n - 1 }, (_, k) => (base + 1 + k) % n);
+  const table: Record<number, Pos[]> = { 1: ["top"], 2: ["topL", "topR"], 3: ["left", "top", "right"], 4: ["left", "topL", "topR", "right"] };
+  const pos = table[others.length] ?? [];
+  return others.map((idx, k) => ({ idx, pos: pos[k] }));
+}
+
+function nextNameOf(g: GameView): string {
+  for (let k = 1; k < g.players.length; k++) {
+    const p = g.players[(g.turn + k) % g.players.length];
+    if (p.wires.some((w) => !w.cut)) return p.name;
+  }
+  return "";
+}
+
+function turnText(g: GameView): { who: string; next: string; mine: boolean } {
+  const { myTurn } = myRole(g);
+  const cur = g.players[g.turn];
+  if (g.phase === "setup") {
+    const mode = g.config.tokenMode === "parity" ? "（偶奇だけ見せる）" : "";
+    return { who: myTurn ? `▶ あなたが番号札を出す番${mode}` : `${cur.name}が番号札を選んでいます`, next: "準備中", mine: myTurn };
+  }
+  const nx = nextNameOf(g);
+  return { who: myTurn ? "▶ あなたの手番" : `${cur.name}${isCpu(cur.id) ? "（CPU）" : ""}の手番`, next: nx ? `次：${nx}` : "", mine: myTurn };
+}
+
+const turnInCls = () => (Date.now() - S.turnInAt < 300 ? " turn-in" : "");
 
 function gameScreen(g: GameView): string {
+  return isWide() ? pcGame(g) : phoneGame(g);
+}
+
+function logHtml(g: GameView): string {
+  return `<ol>${g.log.map((l) => `<li class="${l.tone}">${esc(l.text)}</li>`).join("")}</ol>`;
+}
+
+function quitHtml(): string {
+  return S.local ? `<div class="quit"><button class="link" data-act="local-quit">ゲームをやめる</button></div>` : "";
+}
+
+function spectatorNote(g: GameView): string {
+  return g.me < 0 && !S.local ? `<p class="sub" style="margin:8px 12px 0">観戦中：全員のコードは裏向きで表示されます。</p>` : "";
+}
+
+/** PC：左に卓（奥・左右・手前）、右に操作とログ */
+function pcGame(g: GameView): string {
   const { me, myTurn } = myRole(g);
-  const cur = g.players[g.turn];
-  const nextName = (() => {
-    for (let k = 1; k < g.players.length; k++) {
-      const p = g.players[(g.turn + k) % g.players.length];
-      if (p.wires.some((w) => !w.cut)) return p.name;
-    }
-    return "";
-  })();
-  const bar = g.phase === "setup"
-    ? `<span>${myTurn ? "あなたが番号札を出す番" : `${esc(cur.name)}が番号札を選んでいます`}</span><span>準備中</span>`
-    : `<span>${myTurn ? "あなたの手番" : `${esc(cur.name)}の手番`}</span><span>${nextName ? `次：${esc(nextName)}` : ""}</span>`;
-  const seats = orderedSeats(g).map((i) => seatHtml(g, g.players[i], i, i === g.me)).join("");
-  const log = g.log.map((l) => `<li class="${l.tone}">${esc(l.text)}</li>`).join("");
-  const quit = S.local ? `<div class="quit"><button class="link" data-act="local-quit">ゲームをやめる</button></div>` : "";
-  // 狭い画面：盤面 → ログ（折りたたみ）→ 下に固定の操作欄
-  // 広い画面：左に盤面、右に操作欄とログ（開いたまま）を並べる
-  return `${stripHtml(g)}<div class="turnbar">${bar}</div>
-    <div class="game-grid">
-      <div class="body board" style="padding-top:6px">
-        ${me || S.local ? "" : `<p class="sub" style="margin:8px 0 0">観戦中：全員のコードは裏向きで表示されます。</p>`}
-        ${seats}
-        <details class="log narrow-only"><summary>ログ（新しい順）</summary><ol>${log}</ol></details>
-        <div class="narrow-only">${quit}</div>
+  const layout = seatLayout(g);
+  const at = (p: Pos) => layout.filter((s) => s.pos === p);
+  const top = [...at("topL"), ...at("top"), ...at("topR")].map((s) => seatHtml(g, s.idx)).join("");
+  const side = (p: Pos) => at(p).map((s) => seatHtml(g, s.idx, "p-side")).join("") || "<div></div>";
+  const t = turnText(g);
+  const device = `<div class="device ${t.mine ? "mine" : ""}${t.mine ? turnInCls() : ""}">
+      ${waveSvg(tension(g))}
+      <div class="who">${esc(t.who)}</div>
+      ${t.next ? `<div class="nx">${esc(t.next)}</div>` : ""}
+    </div>`;
+  const meIdx = g.me >= 0 ? g.me : 0;
+  return `${stripHtml(g, true)}
+    <div class="p-game">
+      <div>
+        ${spectatorNote(g)}
+        <div class="p-table felt" aria-label="卓">
+          <div class="p-top">${top}</div>
+          <div class="p-mid">${side("left")}${device}${side("right")}</div>
+          <div class="p-me">${seatHtml(g, meIdx)}</div>
+        </div>
       </div>
-      <aside class="side">
+      <aside class="p-panel">
         ${dockHtml(g, me, myTurn)}
-        <section class="sidelog wide-only" aria-label="ログ"><h2>ログ（新しい順）</h2><ol>${log}</ol></section>
-        ${me && myTurn ? `<p class="keys wide-only">キー操作：<kbd>1</kbd>〜<kbd>4</kbd> 行動の切り替え　<kbd>Enter</kbd> 確定　<kbd>Esc</kbd> 選び直し</p>` : ""}
-        <div class="wide-only">${quit}</div>
+        <section class="log" aria-label="ログ"><h2>ログ（新しい順）</h2>${logHtml(g)}</section>
+        ${me && myTurn ? `<p class="keys">キー操作：<kbd>1</kbd>〜<kbd>4</kbd> 行動　<kbd>Enter</kbd> 確定　<kbd>Esc</kbd> 選び直し</p>` : ""}
+        ${quitHtml()}
       </aside>
     </div>`;
+}
+
+/** スマホで、いま大きく見せる仲間（席の番号） */
+function focusIdx(g: GameView): number {
+  const layout = seatLayout(g);
+  const ids = layout.map((s) => s.idx);
+  if (S.focus !== null && ids.includes(S.focus)) return S.focus;
+  if (S.targets.length) {
+    const owner = g.players.findIndex((p) => p.wires.some((w) => w.id === S.targets[0]));
+    if (ids.includes(owner)) return owner;
+  }
+  // 自分の番でなければ、手番の人を見せる
+  if (ids.includes(g.turn)) return g.turn;
+  return ids[0] ?? 0;
+}
+
+/** スマホ：状況 → 手番 → 座席図 → 選んだ仲間 → 自分 → 固定の操作欄 */
+function phoneGame(g: GameView): string {
+  const { me, myTurn } = myRole(g);
+  const layout = seatLayout(g);
+  const fIdx = focusIdx(g);
+  const t = turnText(g);
+  const flashSeat = (idx: number) =>
+    g.lastAction && S.flash.seq === g.logSeq && Date.now() - S.flash.at < FLASH_MS && g.players[idx].wires.some((w) => g.lastAction!.wires.includes(w.id))
+      ? ` fx-${g.lastAction.tone}`
+      : "";
+  const seatBtn = (s: { idx: number; pos: Pos }) => {
+    const p = g.players[s.idx];
+    const turn = g.turn === s.idx;
+    const away = S.room && !S.local && S.room.members.find((m) => m.id === p.id)?.connected === false;
+    const left = p.wires.filter((w) => !w.cut).length;
+    return `<button class="sm-seat ${s.idx === fIdx ? "on" : ""}${flashSeat(s.idx)}" data-act="focus:${s.idx}" aria-pressed="${s.idx === fIdx}"
+      aria-label="${esc(p.name)}のコードを見る（残り${left}本${turn ? "、手番" : ""}${away ? "、接続待ち" : ""}）">
+      ${avatar(p.seat)}<span class="nm">${turn ? `<span class="tm">▶ </span>` : ""}${esc(p.name)}</span>${away ? `<span class="bad">！</span>` : ""}</button>`;
+  };
+  const at = (p: Pos) => layout.filter((s) => s.pos === p).map(seatBtn).join("");
+  const seatmap = `<div class="seatmap felt" role="group" aria-label="仲間を選ぶ">
+      <div class="sm-top">${at("topL")}${at("top")}${at("topR")}</div>
+      ${layout.some((s) => s.pos === "left" || s.pos === "right") ? `<div class="sm-mid"><div class="sm-l">${at("left")}</div><div class="sm-center" aria-hidden="true">卓</div><div class="sm-r">${at("right")}</div></div>` : ""}
+      <div class="sm-me">${g.me >= 0 ? "あなた" : esc(g.players[0].name)}</div>
+    </div>`;
+  const meIdx = g.me >= 0 ? g.me : 0;
+  return `${stripHtml(g, false)}
+    <div class="turnbar ${t.mine ? "mine" : ""}${t.mine ? turnInCls() : ""}">${waveSvg(tension(g))}<span class="who">${esc(t.who)}</span><span>${esc(t.next)}</span></div>
+    <div class="m-game">
+      <div class="m-scroll">
+        ${spectatorNote(g)}
+        ${seatmap}
+        <div class="panelbox focus-box">${seatHtml(g, fIdx)}</div>
+        <div class="panelbox me-box">${seatHtml(g, meIdx)}</div>
+        <details class="log m-log" open><summary>ログ（新しい順）</summary>${logHtml(g)}</details>
+        ${quitHtml()}
+      </div>
+      ${dockHtml(g, me, myTurn)}
+    </div>`;
+}
+
+function stepsHtml(labels: string[], now: number): string {
+  return `<ol class="steps">${labels.map((s, i) => `<li class="${i < now ? "done" : i === now ? "now" : ""}" ${i === now ? 'aria-current="step"' : ""}>${i < now ? "✓ " : `${i + 1} `}${s}</li>`).join("")}</ol>`;
 }
 
 function dockHtml(g: GameView, me: PlayerView | null, myTurn: boolean): string {
   const curP = g.players[g.turn];
   if (isCpu(curP.id) && g.phase !== "won" && g.phase !== "lost" && !myTurn) {
-    return `<div class="dock"><p class="guide" style="margin:0">${esc(curP.name)}（CPU）が考えています…</p></div>`;
+    return `<div class="dock"><p class="guide wait">${esc(curP.name)}（CPU）が考えています…</p></div>`;
   }
   if (!me) return "";
   if (!myTurn) {
-    const cur = g.players[g.turn];
-    const away = S.room && !S.local && S.room.members.find((m) => m.id === cur.id)?.connected === false;
+    const away = S.room && !S.local && S.room.members.find((m) => m.id === curP.id)?.connected === false;
     const host = S.room?.hostId === S.room?.you;
     const skip = away
       ? host
-        ? `<button class="secondary" data-act="skip" style="margin-top:8px">${esc(cur.name)}さんの番を飛ばす</button>`
-        : `<p class="guide" style="margin:6px 0 0;color:var(--ink2)">戻ってこない場合は、ホストがこの番を飛ばせます。</p>`
+        ? `<button class="secondary" data-act="skip" style="margin-top:8px">${esc(curP.name)}さんの番を飛ばす</button>`
+        : `<p class="guide wait" style="margin-top:6px">戻ってこない場合は、ホストがこの番を飛ばせます。</p>`
       : "";
-    return `<div class="dock"><p class="guide" style="margin:0">${esc(cur.name)}の${g.phase === "setup" ? "番号札" : "手番"}を待っています。${away ? `${esc(cur.name)}さんの接続が切れています。同じ端末で開き直すと続きから戻れます。` : "相談は自由、自分の数字をそのまま言うのは禁止です。"}</p>${skip}</div>`;
+    return `<div class="dock"><p class="guide wait">${esc(curP.name)}の${g.phase === "setup" ? "番号札" : "手番"}を待っています。${away ? `${esc(curP.name)}さんの接続が切れています。同じ端末で開き直すと続きから戻れます。` : "相談は自由、自分の数字をそのまま言うのは禁止です。"}</p>${skip}</div>`;
   }
+  const off = offline();
+  const block = S.pending || off;
+  const btnLabel = (t: string) => (S.pending ? "送信中…" : off ? "再接続を待っています" : t);
   if (g.phase === "setup") {
     const mode = g.config.tokenMode === "parity" ? "偶奇だけが" : "数字が";
     const sel = me.wires.find((w) => w.id === S.mine);
     const guide = sel ? `「${wireLabel(sel)}」に番号札を出します（仲間には${mode}見えます）` : `番号札を出す自分の青いコードを1本タップしてください`;
-    return `<div class="dock"><p class="guide">${esc(guide)}</p>
-      <button class="primary" data-act="confirm" aria-disabled="${!sel || S.pending}">${S.pending ? "送信中…" : "番号札を出す"}</button></div>`;
+    return `<div class="dock">${stepsHtml(["自分の青", "確定"], sel ? 1 : 0)}<p class="guide">${esc(guide)}</p>
+      <button class="primary" data-act="confirm" aria-disabled="${!sel || block}">${btnLabel("番号札を出す")}</button></div>`;
   }
 
   const doubleOk = g.config.doubleAllowed && !me.usedDouble;
   const soloOk = me.wires.some((w) => soloable(g, me, w));
   const redOk = canRevealRedView(me);
-  const tab = (t: Tab, lab: string, avail: boolean) =>
-    `<button class="${S.tab === t ? "on" : ""} ${avail || t === "ask" ? "" : "off"}" data-act="tab:${t}" role="tab" aria-selected="${S.tab === t}">${lab}${avail && t !== "ask" ? `<span class="dot" aria-label="使える"></span>` : ""}</button>`;
-  const tabs = `<div class="tabs" role="tablist">${tab("ask", "指して聞く", true)}${tab("double", "ダブル探知", doubleOk)}${tab("solo", "ソロ切断", soloOk)}${tab("red", "赤を公開", redOk)}</div>`;
+  const act = (t: Tab, lab: string, avail: boolean, key: number) =>
+    `<button class="${S.tab === t ? "on" : ""} ${avail ? "" : "off"}" data-act="tab:${t}" aria-pressed="${S.tab === t}" ${off ? 'aria-disabled="true"' : ""}
+      aria-label="${lab}${avail ? "" : "（今は使えません）"}、キー${key}">${lab}<small>${avail ? (t === "ask" ? "" : "✓ 使える") : "使えない"}</small></button>`;
+  const acts = `<div class="acts" role="group" aria-label="行動">${act("ask", "指して聞く", true, 1)}${act("double", "ダブル探知", doubleOk, 2)}${act("solo", "ソロ切断", soloOk, 3)}${act("red", "赤を公開", redOk, 4)}</div>`;
 
   const mineW = me.wires.find((w) => w.id === S.mine);
   const say = mineW ? wireLabel(mineW) : "";
@@ -615,34 +815,39 @@ function dockHtml(g: GameView, me: PlayerView | null, myTurn: boolean): string {
   let ready = false;
   let steps = "";
   if (S.tab === "ask") {
-    const step = !mineW ? 1 : S.targets.length === 0 ? 2 : 3;
-    steps = `<div class="steps">${["1 自分", "2 仲間", "3 確定"].map((s, i) => `<span class="${i < step ? "on" : ""}">${s}</span>`).join("")}</div>`;
-    if (!mineW) guide = "自分のコードを1本タップしてください（赤では聞けません）";
-    else if (!S.targets.length) guide = `「${say}」を選択中。次に、仲間のコードを1本タップ`;
+    steps = stepsHtml(["自分", "仲間", "確定"], !mineW ? 0 : S.targets.length === 0 ? 1 : 2);
+    if (!mineW) guide = "自分のコードを1本選んでください（赤では聞けません）";
+    else if (!S.targets.length) guide = `「${say}」を選択中。次に仲間のコードを1本`;
     else guide = `${ownerOf(S.targets[0])?.name ?? ""}のこのコードは「${say}」？`;
     btn = mineW ? `「${say}」？と聞く` : "聞く";
     ready = !!mineW && S.targets.length === 1;
   } else if (S.tab === "double") {
+    steps = stepsHtml(["自分", "仲間2本", "確定"], !mineW ? 0 : S.targets.length < 2 ? 1 : 2);
     if (!g.config.doubleAllowed) guide = "このミッションではダブル探知は使えません";
     else if (me.usedDouble) guide = "ダブル探知はもう使いました";
-    else if (!mineW) guide = "自分の青いコードを1本タップ。そのあと同じ仲間のコードを2本指します";
-    else if (S.targets.length < 2) guide = `「${say}」を選択中。同じ仲間のコードをあと${2 - S.targets.length}本タップ`;
+    else if (!mineW) guide = "自分の青いコードを1本。そのあと同じ仲間のコードを2本";
+    else if (S.targets.length < 2) guide = `「${say}」を選択中。同じ仲間のコードをあと${2 - S.targets.length}本`;
     else guide = `${ownerOf(S.targets[0])?.name ?? ""}のこの2本のどちらかが「${say}」？（1人1回）`;
     btn = mineW ? `2本で「${say}」？と聞く` : "2本で聞く";
     ready = doubleOk && !!mineW && S.targets.length === 2;
   } else if (S.tab === "solo") {
+    steps = stepsHtml(["自分", "確定"], mineW ? 1 : 0);
     if (!soloOk) guide = "残りが全部手元にそろっている数字がないので、今は使えません";
-    else if (!mineW) guide = "緑の枠のコードは、残りが全部あなたの手元にあります。1本タップ";
-    else guide = `「${say}」を手元からまとめて切断します`;
+    else if (!mineW) guide = "緑の枠のコードは、残りが全部あなたの手元にあります。1本選んでください";
+    else {
+      const n = me.wires.filter((w) => !w.cut && w.color && wireLabel(w) === say).length;
+      guide = `「${say}」を手元から${n}本まとめて切断します`;
+    }
     btn = mineW ? `「${say}」をソロ切断` : "ソロ切断";
     ready = soloOk && !!mineW;
   } else {
-    guide = redOk ? "残りは赤だけです。公開してコード立てを空にします" : "赤以外のコードが残っているので、今は使えません";
+    steps = stepsHtml(["確認", "確定"], redOk ? 1 : 0);
+    guide = redOk ? "残りは赤だけです。公開すると全員のコードが表になり、結果へ進みます" : "赤以外のコードが残っているので、今は使えません";
     btn = "赤を公開";
     ready = redOk;
   }
-  return `<div class="dock">${tabs}${steps}<p class="guide">${esc(guide)}</p>
-    <button class="primary" data-act="confirm" aria-disabled="${!ready || S.pending}">${S.pending ? "送信中…" : esc(btn)}</button></div>`;
+  return `<div class="dock">${acts}${steps}<p class="guide">${esc(guide)}</p>
+    <button class="primary" data-act="confirm" aria-disabled="${!ready || block}">${btnLabel(esc(btn))}</button></div>`;
 }
 
 function blindScreen(): string {
@@ -658,8 +863,7 @@ function blindScreen(): string {
       <p class="sub">端末を ${esc(p.name)} さんに渡してください。<br>ほかの人は画面を見ないで。</p>
       <button class="primary" data-act="reveal">${esc(p.name)}です・コードを見る</button>
     </div>
-    ${g.log[0] ? `<p style="font-size:12px;color:var(--ink2);margin:0;max-width:360px">直前：${esc(g.log[0].text)}</p>` : ""}
-    <button class="link" data-act="local-quit">ゲームをやめる</button>
+    <button class="link" data-act="local-quit" style="color:var(--ink)">ゲームをやめる</button>
   </div>`;
 }
 
@@ -670,18 +874,20 @@ function resultScreen(g: GameView): string {
   const cleared = local ? S.localCleared : S.room?.cleared ?? 0;
   const canNext = won && g.config.mission !== null && g.config.mission < 10 && g.config.mission + 1 <= cleared + 1;
   const seats = g.players
-    .map((p) => `<div class="seat"><div class="seat-h">${avatar(p.seat)}<b>${esc(p.name)}</b></div>${rackHtml(g, p, false, true)}</div>`)
+    .map((p, i) => `<section class="res-seat panelbox" aria-label="${esc(p.name)}のコード"><div class="seat-h">${avatar(p.seat)}<b>${esc(p.name)}</b></div>${rackHtml(g, p, i === g.me, false)}</section>`)
     .join("");
   const buttons = host
     ? `${canNext ? `<button class="primary" data-act="next">次のミッションへ</button><div style="height:8px"></div>` : ""}
        <button class="${canNext ? "secondary" : "primary"}" data-act="again">もう一度</button>
        <div style="text-align:center">${local ? `<button class="link" data-act="local-quit">ホームへ</button>` : `<button class="link" data-act="toLobby">ロビーへ戻る</button>`}</div>`
     : `<p class="sub" style="text-align:center">ホストが次を選ぶのを待っています</p>`;
+  const anim = Date.now() - S.resultAt < 700 ? " anim" : "";
   return `<div class="body">
     <div class="result-head">
       <div class="stack" style="justify-content:center">${g.players.map((p) => avatar(p.seat)).join("")}</div>
-      <div class="big ${won ? "ok" : "ng"}">${won ? "解除成功" : "爆発…"}</div>
-      <p class="sub" style="margin:0">${esc(g.result?.reason ?? "")}<br>ミス ${g.mistakes}/${g.config.mistakeLimit}・${g.turnsUsed}手</p>
+      ${won ? waveSvg(0.15, "won" + anim) : waveSvg(1, "lost" + anim)}
+      <div class="big ${won ? "ok" : "ng"}">${won ? "✓ 解除成功" : "！ 爆発…"}</div>
+      <p class="sub" style="margin:0">${esc(g.result?.reason ?? "")}<br><span class="num">ミス ${g.mistakes}/${g.config.mistakeLimit}・${g.turnsUsed}手</span></p>
     </div>
     ${seats}
     <div style="height:20px"></div>
@@ -803,9 +1009,29 @@ function doAct(act: string) {
     return render();
   }
   if (act.startsWith("tab:")) {
+    if (offline()) return;
     S.tab = act.slice(4) as Tab;
     S.mine = null;
     S.targets = [];
+    return render();
+  }
+  if (act.startsWith("focus:") && g) {
+    const idx = Number(act.slice(6));
+    // 別の仲間に切り替えたら、前の仲間で選んだ対象だけ外す（自分の牌と行動はそのまま）
+    const owner = S.targets.length ? g.players.findIndex((p) => p.wires.some((w) => w.id === S.targets[0])) : -1;
+    if (owner >= 0 && owner !== idx) S.targets = [];
+    S.focus = idx;
+    return render();
+  }
+  if (act.startsWith("theme:")) {
+    S.theme = act.slice(6) as typeof S.theme;
+    if (S.theme === "os") {
+      localStorage.removeItem("kh.theme");
+      delete document.documentElement.dataset.theme;
+    } else {
+      localStorage.setItem("kh.theme", S.theme);
+      document.documentElement.dataset.theme = S.theme;
+    }
     return render();
   }
   if (act.startsWith("wire:") && g) return pickWire(g, Number(act.slice(5)));
