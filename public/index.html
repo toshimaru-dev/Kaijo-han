@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>解除班 オンライン</title>
+</head>
+<body>
+  <h1>解除班 オンライン</h1>
+  <p id="status">接続中…</p>
+  <script>
+    const status = document.getElementById("status");
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws.onopen = () => ws.send(JSON.stringify({ type: "ping" }));
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === "pong") status.textContent = "サーバーに接続しました";
+    };
+    ws.onerror = () => { status.textContent = "サーバーに接続できません"; };
+  </script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "name": "kaijo-han",
+  "version": "0.1.0",
+  "private": true,
+  "description": "解除班 オンライン：協力して爆弾を解除するブラウザゲーム",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server/index.ts",
+    "build": "tsc",
+    "start": "node dist/server/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}
