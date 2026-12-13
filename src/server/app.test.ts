@@ -185,3 +185,27 @@ test("サーバーを再起動しても部屋と進行中のゲームが残る",
   a2.close();
   await srv2.close();
 });
+
+test("番を飛ばす：切れてから猶予内は拒否、過ぎたらホストが飛ばせる", async () => {
+  const srv = await serve({ port: 0, dataFile: null, hostGraceMs: 300 });
+  const { a, b } = await twoPlayers(srv);
+  a.send({ type: "start" });
+  await b.until(() => !!b.room?.game);
+  // b の番になるまで a が番号札を出す（a が先なら）
+  const g = a.room!.game!;
+  if (g.turn === g.me) {
+    a.send({ type: "act", action: { type: "token", wire: g.players[g.me].wires.find((w) => w.color === "blue")!.id } });
+    await a.until(() => a.room!.game!.turn !== a.room!.game!.me);
+  }
+  const seq = a.room!.game!.logSeq;
+  b.close();
+  await a.until(() => a.room!.members.find((m) => m.id === b.id)?.connected === false);
+  a.send({ type: "skip" });
+  await a.until(() => a.errors.length > 0);
+  assert.match(a.errors[0], /10秒/);
+  await new Promise((r) => setTimeout(r, 400));
+  a.send({ type: "skip" });
+  await a.until(() => a.room!.game!.logSeq > seq);
+  assert.match(a.room!.game!.log[0].text, /飛ばした/);
+  assert.equal(a.room!.game!.turn, a.room!.game!.me);
+});

@@ -524,7 +524,13 @@ function dockHtml(g: GameView, me: PlayerView | null, myTurn: boolean): string {
   if (!myTurn) {
     const cur = g.players[g.turn];
     const away = S.room && !S.local && S.room.members.find((m) => m.id === cur.id)?.connected === false;
-    return `<div class="dock"><p class="guide" style="margin:0">${esc(cur.name)}の${g.phase === "setup" ? "番号札" : "手番"}を待っています。${away ? `${esc(cur.name)}さんの接続が切れています。同じ端末で開き直すと続きから戻れます。` : "相談は自由、自分の数字をそのまま言うのは禁止です。"}</p></div>`;
+    const host = S.room?.hostId === S.room?.you;
+    const skip = away
+      ? host
+        ? `<button class="secondary" data-act="skip" style="margin-top:8px">${esc(cur.name)}さんの番を飛ばす</button>`
+        : `<p class="guide" style="margin:6px 0 0;color:var(--ink2)">戻ってこない場合は、ホストがこの番を飛ばせます。</p>`
+      : "";
+    return `<div class="dock"><p class="guide" style="margin:0">${esc(cur.name)}の${g.phase === "setup" ? "番号札" : "手番"}を待っています。${away ? `${esc(cur.name)}さんの接続が切れています。同じ端末で開き直すと続きから戻れます。` : "相談は自由、自分の数字をそのまま言うのは禁止です。"}</p>${skip}</div>`;
   }
   if (g.phase === "setup") {
     const mode = g.config.tokenMode === "parity" ? "偶奇だけが" : "数字が";
@@ -678,6 +684,7 @@ function doAct(act: string) {
     return sendMsg({ type: "join", code: S.codeInput, name: S.name });
   }
   if (act === "copy") return copyCode();
+  if (act === "skip") return void sendMsg({ type: "skip" });
   if (act === "leave") return sendMsg({ type: "leave" });
   if (act === "start") {
     if ((S.room?.members.length ?? 0) < 2) return toast("2人以上そろうと開始できます");

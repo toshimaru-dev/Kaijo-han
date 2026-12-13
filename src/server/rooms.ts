@@ -1,5 +1,5 @@
 // 部屋の管理。状態はサーバーのメモリに持ち、各自には見てよい情報だけを返す。
-import { applyAction, newGame, resolveConfig, viewFor, MISSIONS, clampCustom, type GameState } from "../shared/rules.js";
+import { applyAction, skipTurn, newGame, resolveConfig, viewFor, MISSIONS, clampCustom, type GameState } from "../shared/rules.js";
 import type { ClientMessage, RoomView, Selection } from "../shared/protocol.js";
 
 interface Member {
@@ -143,6 +143,18 @@ export function handle(
       if (!isHost) return { ok: false, error: "ロビーに戻せるのはホストだけです" };
       if (room.game && !ended(room.game)) return { ok: false, error: "ゲーム中です" };
       room.game = null;
+      return bump(room);
+    }
+    case "skip": {
+      if (!isHost) return { ok: false, error: "番を飛ばせるのはホストだけです" };
+      const g = room.game;
+      if (!g || ended(g)) return { ok: false, error: "ゲーム中ではありません" };
+      const cur = g.players[g.turn];
+      if (cur.id === playerId) return { ok: false, error: "自分の番は飛ばせません" };
+      if (present.has(cur.id)) return { ok: false, error: `${cur.name}さんはまだ接続中か、切れてから10秒たっていません` };
+      const r = skipTurn(g, member.name);
+      if (!r.ok) return r;
+      room.game = r.state;
       return bump(room);
     }
     case "act": {

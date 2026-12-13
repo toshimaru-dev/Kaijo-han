@@ -480,6 +480,28 @@ export function applyAction(prev: GameState, playerId: string, action: Action): 
   return fail("不明な行動です");
 }
 
+/**
+ * 不在の人の番を飛ばす。番号札の段階なら番号札なしで次の人へ、進行中なら行動なしで次の手番へ。
+ * 手番上限には数えない（不在の人がいるだけで不利にならないように）
+ */
+export function skipTurn(prev: GameState, byName: string): ActionResult {
+  const state: GameState = structuredClone(prev);
+  if (state.phase === "won" || state.phase === "lost") return { ok: false, error: "ゲームは終了しています" };
+  const skipped = state.players[state.turn];
+  const before = state.turn;
+  if (state.phase === "setup") {
+    const next = nextSetupPlayer(state, state.turn);
+    if (next === null) startPlaying(state);
+    else state.turn = next;
+  } else {
+    advanceTurn(state);
+    if (state.turn === before) return { ok: false, error: "ほかに手番を回せる人がいません" };
+  }
+  state.lastAction = undefined;
+  addLog(state, `${byName}が${skipped.name}の${prev.phase === "setup" ? "番号札" : "番"}を飛ばした`, "info");
+  return { ok: true, state };
+}
+
 // ---------------------------------------------------------------- 見え方
 
 export interface WireView {

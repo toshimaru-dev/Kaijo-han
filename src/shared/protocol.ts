@@ -14,7 +14,8 @@ export type ClientMessage =
   | { type: "again" }
   | { type: "next" }
   | { type: "toLobby" }
-  | { type: "ping" };
+  | { type: "ping" }
+  | { type: "skip" };
 
 export interface MemberView {
   id: string;

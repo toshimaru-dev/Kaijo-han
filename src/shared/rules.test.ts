@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyAction, newGame, resolveConfig, turnLimitFor, viewFor,
+  applyAction, skipTurn, newGame, resolveConfig, turnLimitFor, viewFor,
   type GameState, type Wire, type GameConfig,
 } from "./rules.js";
 
@@ -168,4 +168,27 @@ test("見え方：仲間の未切断コードは値も色も隠れる", () => {
   assert.deepEqual(v.players[1].wires[1].token, { kind: "yellow" });
   const spectator = viewFor(s, null);
   assert.ok(spectator.players.every((p) => p.wires.every((w) => w.value === undefined)));
+});
+
+test("番を飛ばす：進行中は次の手番へ、手番上限には数えない", () => {
+  const s = fixed([[["blue", 3]], [["blue", 3]], [["blue", 5], ["blue", 5], ["blue", 5], ["blue", 5]]], { turnLimit: 5 });
+  const g = ok(skipTurn(s, "P1"));
+  assert.equal(g.turn, 1);
+  assert.equal(g.turnsUsed, 0);
+  assert.match(g.log[0].text, /P0の番を飛ばした/);
+});
+
+test("番を飛ばす：番号札の段階なら番号札なしで次の人へ", () => {
+  const s = newGame(members(3), resolveConfig({ mission: 2 }, 3));
+  const first = s.turn;
+  const g = ok(skipTurn(s, "誰か"));
+  assert.equal(g.phase, "setup");
+  assert.equal(g.turn, first + 1);
+  assert.ok(g.players[first].wires.every((w) => !w.token));
+});
+
+test("番を飛ばす：ほかに回せる人がいなければ飛ばせない", () => {
+  const s = fixed([[["blue", 3], ["blue", 3]], [["blue", 3], ["blue", 3]]]);
+  s.players[1].wires.forEach((w) => (w.cut = true));
+  assert.equal(skipTurn(s, "P1").ok, false);
 });
