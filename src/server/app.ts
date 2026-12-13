@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, extname, resolve, sep } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol.js";
-import { getRoom, handle, restore, setOnChange, snapshot, sweep, viewOf } from "./rooms.js";
+import { allRoomCodes, cpuMove, getRoom, handle, restore, setOnChange, snapshot, sweep, viewOf } from "./rooms.js";
 
 const publicDir = resolve(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -44,6 +44,8 @@ export interface ServerOptions {
   hostGraceMs?: number;
   /** 死んだ接続を見つけるための ping 間隔 */
   heartbeatMs?: number;
+  /** CPU が手を打つまでの間（人が結果を目で追えるように） */
+  cpuDelayMs?: number;
 }
 
 export interface RunningServer {
@@ -63,6 +65,7 @@ const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const hostGraceMs = opts.hostGraceMs ?? 10_000;
   const heartbeatMs = opts.heartbeatMs ?? 15_000;
+  const cpuDelayMs = opts.cpuDelayMs ?? 1400;
 
   // ---- 保存と復元
   if (opts.dataFile) {
@@ -150,7 +153,22 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       send(ws, { type: "room", room: viewOf(room, c.playerId, online, present) });
     }
+    scheduleCpu(code);
   };
+
+  // CPU の手番なら、少し待ってから打たせる（部屋ごとに1つだけ予約する）
+  const cpuTimers = new Map<string, NodeJS.Timeout>();
+  function scheduleCpu(code: string) {
+    if (cpuTimers.has(code)) return;
+    const g = getRoom(code)?.game;
+    if (!g || g.phase === "won" || g.phase === "lost" || !/^cpu-/.test(g.players[g.turn].id)) return;
+    const t = setTimeout(() => {
+      cpuTimers.delete(code);
+      if (cpuMove(code)) broadcast(code);
+    }, cpuDelayMs);
+    t.unref();
+    cpuTimers.set(code, t);
+  }
 
   wss.on("connection", (ws) => {
     const conn: Conn = { playerId: null, room: null, alive: true };
@@ -227,6 +245,9 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   }, heartbeatMs);
   heartbeat.unref();
 
+  // 再起動直後、CPU の手番で止まっている部屋を動かす
+  for (const code of allRoomCodes()) scheduleCpu(code);
+
   const sweeper = setInterval(() => sweep(), 10 * 60 * 1000);
   sweeper.unref();
 
@@ -243,6 +264,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       closed = true;
       clearInterval(heartbeat);
       clearInterval(sweeper);
+      for (const t of cpuTimers.values()) clearTimeout(t);
       clearTimeout(saveTimer);
       for (const ws of conns.keys()) ws.terminate();
       wss.close();

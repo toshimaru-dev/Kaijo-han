@@ -1,5 +1,6 @@
 // クライアントとサーバーがやりとりするメッセージの型。
 import type { Action, CustomSettings, GameView } from "./rules.js";
+import type { CpuLevel } from "./cpu.js";
 
 export type Selection = { mission: number } | { custom: CustomSettings };
 
@@ -15,12 +16,16 @@ export type ClientMessage =
   | { type: "next" }
   | { type: "toLobby" }
   | { type: "ping" }
-  | { type: "skip" };
+  | { type: "skip" }
+  | { type: "addCpu"; level: CpuLevel }
+  | { type: "removeCpu"; id: string };
 
 export interface MemberView {
   id: string;
   name: string;
   connected: boolean;
+  /** CPU なら強さ */
+  cpu?: CpuLevel;
 }
 
 export interface RoomView {

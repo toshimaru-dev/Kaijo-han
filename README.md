@@ -20,6 +20,13 @@ npm test         # ルールのテスト
 
 開発サーバーは http://localhost:8788 （保存先 `data/dev-rooms.json`）。
 
+## CPU プレイヤー
+
+- オンライン：ホストがロビーで「＋ CPU（ふつう／やさしい）」を押すと席に座る。CPU の番はサーバーが約1.4秒おいて打つ
+- ローカル：席ごとに「人／CPU ふつう／CPU やさしい／空き」を選ぶ。人が1人なら目隠し画面は出ない
+- CPU は自分から見える情報（自分のコード、切断済み、番号札、外したときの宣言、並び順）だけで推理する（`src/shared/cpu.ts`）
+- 勝率の目安は `node --import tsx --test src/shared/cpu.test.ts` で CPU 4人の対戦結果が出る
+
 ## 本番（この Mac で常時起動）
 
 LaunchAgent（`com.kaijo-han`）でログイン時に起動し、落ちても自動で再起動する。ポートは 8787、保存先は `data/rooms.json`、ログは `~/Library/Logs/kaijo-han.log`。

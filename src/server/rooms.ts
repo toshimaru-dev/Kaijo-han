@@ -1,4 +1,5 @@
 // 部屋の管理。状態はサーバーのメモリに持ち、各自には見てよい情報だけを返す。
+import { chooseAction, cpuLevelOf, newCpuId, type CpuLevel } from "../shared/cpu.js";
 import { applyAction, skipTurn, newGame, resolveConfig, viewFor, MISSIONS, clampCustom, type GameState } from "../shared/rules.js";
 import type { ClientMessage, RoomView, Selection } from "../shared/protocol.js";
 
@@ -23,6 +24,10 @@ const rooms = new Map<string, Room>();
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_MEMBERS = 8; // 5人＋観戦者
 
+export function allRoomCodes(): string[] {
+  return [...rooms.keys()];
+}
+
 export function getRoom(code: string): Room | undefined {
   return rooms.get(code.toUpperCase());
 }
@@ -46,8 +51,10 @@ export type Outcome = { ok: true; room: Room } | { ok: false; error: string };
  */
 export function effectiveHost(room: Room, present: ReadonlySet<string>): string {
   if (present.has(room.hostId)) return room.hostId;
-  return room.members.find((m) => present.has(m.id))?.id ?? room.hostId;
+  return room.members.find((m) => present.has(m.id) && !cpuLevelOf(m.id))?.id ?? room.hostId;
 }
+
+const CPU_NAMES = ["ロボ", "ピコ", "ネジ", "カチ", "ボルト"];
 
 /** プレイヤーが送ったメッセージを処理する。部屋が変われば version を上げる */
 export function handle(
@@ -100,12 +107,12 @@ export function handle(
         return { ok: false, error: "ゲーム中は退出できません" };
       }
       room.members = room.members.filter((m) => m.id !== playerId);
-      if (room.members.length === 0) {
+      if (onlyCpus(room)) {
         rooms.delete(room.code);
         onChange();
         return { ok: true, room };
       }
-      if (room.hostId === playerId) room.hostId = room.members[0].id;
+      if (room.hostId === playerId) room.hostId = room.members.find((m) => !cpuLevelOf(m.id))!.id;
       return bump(room);
     }
     case "select": {
@@ -143,6 +150,23 @@ export function handle(
       if (!isHost) return { ok: false, error: "ロビーに戻せるのはホストだけです" };
       if (room.game && !ended(room.game)) return { ok: false, error: "ゲーム中です" };
       room.game = null;
+      return bump(room);
+    }
+    case "addCpu": {
+      if (!isHost) return { ok: false, error: "CPU を追加できるのはホストだけです" };
+      if (room.game && !ended(room.game)) return { ok: false, error: "ゲーム中は追加できません" };
+      if (room.members.length >= 5) return { ok: false, error: "席は5つまでです" };
+      const level: CpuLevel = msg.level === "easy" ? "easy" : "normal";
+      const used = new Set(room.members.map((m) => m.name));
+      const name = CPU_NAMES.find((n) => !used.has(n)) ?? `CPU${room.members.length + 1}`;
+      room.members.push({ id: newCpuId(level), name, joinedAt: Date.now() });
+      return bump(room);
+    }
+    case "removeCpu": {
+      if (!isHost) return { ok: false, error: "CPU を外せるのはホストだけです" };
+      if (room.game && !ended(room.game)) return { ok: false, error: "ゲーム中は外せません" };
+      if (!cpuLevelOf(String(msg.id))) return { ok: false, error: "CPU ではありません" };
+      room.members = room.members.filter((m) => m.id !== msg.id);
       return bump(room);
     }
     case "skip": {
@@ -188,12 +212,44 @@ export function viewOf(room: Room, viewerId: string, connected: ReadonlySet<stri
     code: room.code,
     hostId: effectiveHost(room, present),
     you: viewerId,
-    members: room.members.map((m) => ({ id: m.id, name: m.name, connected: connected.has(m.id) })),
+    members: room.members.map((m) => {
+      const cpu = cpuLevelOf(m.id);
+      return cpu ? { id: m.id, name: m.name, connected: true, cpu } : { id: m.id, name: m.name, connected: connected.has(m.id) };
+    }),
     selection: room.selection,
     cleared: room.cleared,
     game: room.game ? viewFor(room.game, room.game.players.some((p) => p.id === viewerId) ? viewerId : null) : null,
     version: room.version,
   };
+}
+
+// ---------------------------------------------------------------- CPU
+
+/** 今が CPU の手番なら、その CPU の手を1つ打つ。打たなければ null */
+export function cpuMove(code: string): Outcome | null {
+  const room = getRoom(code);
+  const g = room?.game;
+  if (!room || !g || ended(g)) return null;
+  const cur = g.players[g.turn];
+  const level = cpuLevelOf(cur.id);
+  if (!level) return null;
+  const action = chooseAction(viewFor(g, cur.id), level);
+  const r = applyAction(g, cur.id, action);
+  if (!r.ok) {
+    // 念のため：CPU の手が通らないときは番を飛ばして詰まらないようにする
+    const s = skipTurn(g, "システム");
+    if (!s.ok) return null;
+    room.game = s.state;
+    return bump(room);
+  }
+  room.game = r.state;
+  if (r.state.phase === "won" && r.state.config.mission) room.cleared = Math.max(room.cleared, r.state.config.mission);
+  return bump(room);
+}
+
+/** CPU だけの部屋か（人が全員抜けたら片付ける判定に使う） */
+export function onlyCpus(room: Room): boolean {
+  return room.members.every((m) => cpuLevelOf(m.id));
 }
 
 // ---------------------------------------------------------------- 保存と復元

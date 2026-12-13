@@ -209,3 +209,31 @@ test("番を飛ばす：切れてから猶予内は拒否、過ぎたらホス�
   assert.match(a.room!.game!.log[0].text, /飛ばした/);
   assert.equal(a.room!.game!.turn, a.room!.game!.me);
 });
+
+test("CPU：ホストが追加でき、CPU の番は自動で進み、人の番で止まる", async () => {
+  const srv = await serve({ port: 0, dataFile: null, cpuDelayMs: 20 });
+  const a = new Client(srv.port, "solohuman001");
+  await a.open();
+  a.send({ type: "create", name: "ひとり" });
+  await a.until(() => !!a.room);
+  a.send({ type: "addCpu", level: "normal" });
+  a.send({ type: "addCpu", level: "easy" });
+  await a.until(() => a.room!.members.length === 3);
+  assert.deepEqual(a.room!.members.map((m) => m.cpu ?? null), [null, "normal", "easy"]);
+  assert.ok(a.room!.members.every((m) => m.connected));
+  // CPU を1人外せる
+  a.send({ type: "removeCpu", id: a.room!.members[2].id });
+  await a.until(() => a.room!.members.length === 2);
+  a.send({ type: "start" });
+  // 人の番になるまで CPU が勝手に進める（人の番で止まる）
+  await a.until(() => {
+    const g = a.room?.game;
+    return !!g && (g.turn === g.me || g.phase === "won" || g.phase === "lost");
+  }, 3000);
+  const g = a.room!.game!;
+  assert.equal(g.turn, g.me);
+  // ゲーム中は CPU を追加できない
+  a.send({ type: "addCpu", level: "easy" });
+  await a.until(() => a.errors.length > 0);
+  assert.match(a.errors[0], /ゲーム中/);
+});

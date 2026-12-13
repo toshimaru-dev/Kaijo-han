@@ -4,11 +4,17 @@ import {
   type Action, type GameState, type GameView, type PlayerView, type WireView, type CustomSettings,
 } from "../shared/rules.js";
 import { CHARACTERS } from "../shared/characters.js";
+import { CPU_LEVEL_LABEL, chooseAction, cpuLabel, cpuLevelOf, type CpuLevel } from "../shared/cpu.js";
 import type { RoomView, Selection, ServerMessage, ClientMessage } from "../shared/protocol.js";
 
 // ---------------------------------------------------------------- 状態
 
 type Tab = "ask" | "double" | "solo" | "red";
+
+type SeatKind = "human" | CpuLevel | "";
+const CPU_NAMES = ["ロボ", "ピコ", "ネジ", "カチ", "ボルト"];
+const CPU_DELAY_MS = 1100;
+const isCpu = (id: string) => cpuLevelOf(id) !== null;
 
 interface LocalGame {
   game: GameState;
@@ -22,6 +28,8 @@ const S = {
   name: localStorage.getItem("kh.name") ?? "",
   codeInput: "",
   localNames: (JSON.parse(localStorage.getItem("kh.localNames") ?? "null") as string[] | null) ?? ["", "", "", "", ""],
+  /** ローカルの各席：人 か CPU（強さ） */
+  localKinds: (JSON.parse(localStorage.getItem("kh.localKinds") ?? "null") as SeatKind[] | null) ?? ["human", "normal", "normal", "", ""],
   localCleared: Number(localStorage.getItem("kh.localCleared") ?? 0),
   localSelection: { mission: 1 } as Selection,
   room: null as RoomView | null,
@@ -236,11 +244,25 @@ const avatar = (seat: number, cls = "") =>
 const wireLabel = (w: { color?: string; value?: number }) =>
   w.color === "yellow" ? "黄" : w.color === "red" ? "赤" : String(w.value);
 
+/** ローカルで目隠し画面が要るか：人が2人以上いて、人の番で、まだ本人が開いていない */
+function needsBlind(L: LocalGame): boolean {
+  const g = L.game;
+  if (g.phase === "won" || g.phase === "lost" || L.revealed) return false;
+  if (g.players.filter((p) => !isCpu(p.id)).length < 2) return false;
+  return !isCpu(g.players[g.turn].id);
+}
+
 function currentGame(): GameView | null {
   if (S.local) {
     const g = S.local.game;
     const ended = g.phase === "won" || g.phase === "lost";
-    const viewer = ended || S.local.revealed ? g.players[g.turn].id : null;
+    const humans = g.players.filter((p) => !isCpu(p.id));
+    const cur = g.players[g.turn];
+    let viewer: string | null;
+    if (humans.length === 1) viewer = humans[0].id; // 1人なら目隠しは要らない
+    else if (ended) viewer = humans[0].id;
+    else if (isCpu(cur.id)) viewer = null; // CPU の番は全員裏向きで見せる
+    else viewer = S.local.revealed ? cur.id : null;
     return viewFor(g, viewer);
   }
   return S.room?.game ?? null;
@@ -285,7 +307,7 @@ const app = document.getElementById("app")!;
 function render() {
   const g = currentGame();
   let html: string;
-  if (S.local && !S.local.revealed && S.local.game.phase !== "won" && S.local.game.phase !== "lost") html = blindScreen();
+  if (S.local && needsBlind(S.local)) html = blindScreen();
   else if (g && (g.phase === "won" || g.phase === "lost")) html = resultScreen(g);
   else if (g) html = gameScreen(g);
   else if (S.room) html = lobbyScreen(S.room);
@@ -316,12 +338,23 @@ function homeScreen(): string {
     </div>
     ${S.homeError ? `<p class="err">${esc(S.homeError)}</p>` : ""}
     ${net ? `<p class="net">${esc(net)}</p>` : ""}
-    <div class="or">1台を回して遊ぶ</div>
+    <div class="or">1台で遊ぶ（CPU と練習もできます）</div>
     <div class="custom">
-      ${S.localNames.map((n, i) => `<input class="t sm" data-bind="local:${i}" maxlength="12" placeholder="プレイヤー${i + 1}${i < 2 ? "" : "（任意）"}" aria-label="ローカルのプレイヤー${i + 1}" value="${esc(n)}">`).join("")}
+      ${S.localNames
+        .map((n, i) => {
+          const kind = S.localKinds[i] ?? "";
+          const opt = (v: SeatKind, lab: string) => `<option value="${v}" ${kind === v ? "selected" : ""}>${lab}</option>`;
+          const ph = kind === "" ? "空き" : kind === "human" ? `プレイヤー${i + 1}の名前` : `${CPU_NAMES[i]}（CPU）`;
+          return `<div class="row" style="grid-column:1/-1">
+            <input class="t sm" data-bind="local:${i}" maxlength="12" placeholder="${ph}" aria-label="席${i + 1}の名前" value="${esc(n)}" ${kind === "" ? "disabled" : ""} style="flex:1;min-width:0">
+            <select class="t sm" data-kind="${i}" aria-label="席${i + 1}" style="width:128px;flex:0 0 auto">
+              ${opt("human", "人")}${opt("normal", "CPU ふつう")}${opt("easy", "CPU やさしい")}${opt("", "空き")}
+            </select></div>`;
+        })
+        .join("")}
     </div>
     <label class="f">ミッション</label>
-    ${missionPicker(S.localSelection, S.localCleared, true, "lsel", Math.max(2, S.localNames.filter((n) => n.trim()).length))}
+    ${missionPicker(S.localSelection, S.localCleared, true, "lsel", Math.max(2, S.localKinds.filter(Boolean).length))}
     <div style="height:8px"></div>
     <button class="secondary" data-act="local-start">ローカルで開始</button>
     ${howTo()}
@@ -369,7 +402,9 @@ function lobbyScreen(r: RoomView): string {
   const members = r.members
     .map(
       (m, i) => `<div class="list-row">${avatar(i)}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(m.name)}${m.connected ? "" : ` <span class="pill">接続待ち</span>`}</span>
-      ${m.id === r.hostId ? `<span class="pill">ホスト</span>` : ""}${m.id === r.you ? `<span class="pill">あなた</span>` : ""}${i >= 5 ? `<span class="pill">観戦</span>` : ""}</div>`,
+      ${m.cpu ? `<span class="pill">CPU・${CPU_LEVEL_LABEL[m.cpu]}</span>` : ""}
+      ${m.id === r.hostId ? `<span class="pill">ホスト</span>` : ""}${m.id === r.you ? `<span class="pill">あなた</span>` : ""}${i >= 5 ? `<span class="pill">観戦</span>` : ""}
+      ${m.cpu && host ? `<button class="link" data-act="rmcpu:${esc(m.id)}" aria-label="${esc(m.name)}を外す" style="min-width:44px">外す</button>` : ""}</div>`,
     )
     .join("");
   const startLabel = n < 2 ? "2人以上で開始できます" : `${Math.min(n, 5)}人で開始`;
@@ -381,6 +416,7 @@ function lobbyScreen(r: RoomView): string {
       ${n < 5 ? `<div class="list-row" style="color:var(--ink2)"><div class="avatar" style="border-style:dashed;opacity:.5"></div><span>参加を待っています…</span></div>` : ""}
     </div>
     ${n > 5 ? `<p class="sub" style="margin-top:8px">6人目以降は観戦になります。</p>` : ""}
+    ${host && n < 5 ? `<div class="row" style="margin-top:10px"><button class="secondary" data-act="addcpu:normal">＋ CPU（ふつう）</button><button class="secondary" data-act="addcpu:easy">＋ CPU（やさしい）</button></div>` : ""}
     <label class="f" style="margin-top:16px">ミッション${host ? "" : "（ホストが選びます）"}</label>
     ${missionPicker(r.selection, r.cleared, host, "rsel", n)}
     <div style="height:12px"></div>
@@ -428,6 +464,10 @@ function tileHtml(w: WireView, opts: { own: boolean; pick: boolean; sel: boolean
   } else if (w.token && w.token.kind !== "parity") {
     cls += w.token.kind === "yellow" ? " y" : " b";
     face = tokenLabel(w.token);
+  } else if (w.claim && w.claim.kind !== "parity") {
+    // 外したときに本人が宣言した値（裏向きのまま、宣言だけ見える）
+    cls += " back claim";
+    face = tokenLabel(w.claim);
   } else {
     cls += " back";
   }
@@ -436,8 +476,18 @@ function tileHtml(w: WireView, opts: { own: boolean; pick: boolean; sel: boolean
   if (opts.pick && (opts.own ? S.mine === null : S.mine !== null)) cls += " hint";
   if (opts.sel) cls += " sel";
   if (opts.flash) cls += ` flash ${opts.flash}`;
-  const tag = w.token ? `<span class="tag">札${w.token.kind === "parity" ? " " + tokenLabel(w.token) : ""}</span>` : "";
-  const desc = known ? `${face}${w.cut ? "（切断済み）" : ""}` : w.token ? `番号札 ${tokenLabel(w.token)}` : "裏向き";
+  const tag = w.token
+    ? `<span class="tag">札${w.token.kind === "parity" ? " " + tokenLabel(w.token) : ""}</span>`
+    : w.claim && !known
+      ? `<span class="tag">宣言</span>`
+      : "";
+  const desc = known
+    ? `${face}${w.cut ? "（切断済み）" : ""}`
+    : w.token
+      ? `番号札 ${tokenLabel(w.token)}`
+      : w.claim
+        ? `裏向き（${tokenLabel(w.claim)} と宣言済み）`
+        : "裏向き";
   const attrs = opts.pick ? `data-act="wire:${w.id}" aria-pressed="${opts.sel}"` : `tabindex="-1" aria-disabled="true"`;
   return `<button class="${cls}" ${attrs} aria-label="${esc(desc)}">${esc(face)}${tag}</button>`;
 }
@@ -482,7 +532,7 @@ function seatHtml(g: GameView, p: PlayerView, idx: number, own: boolean): string
   const empty = p.wires.every((w) => w.cut);
   const who = own ? `${esc(p.name)}（あなた）` : esc(p.name);
   return `<div class="seat ${turn ? "turn" : ""}">
-    <div class="seat-h">${avatar(p.seat)}<b>${who}</b><span class="pill">${esc(CHARACTERS[p.seat % 5].name)}</span>
+    <div class="seat-h">${avatar(p.seat)}<b>${who}</b><span class="pill">${esc(cpuLabel(p) ?? CHARACTERS[p.seat % 5].name)}</span>
       ${turn ? `<span class="pill">${g.phase === "setup" ? "番号札" : "手番"}</span>` : ""}
       ${p.usedDouble ? `<span class="pill">W済</span>` : ""}${empty ? `<span class="pill">完了</span>` : ""}
       ${S.room && !S.local && S.room.members.find((m) => m.id === p.id)?.connected === false ? `<span class="pill off">接続待ち</span>` : ""}</div>
@@ -512,14 +562,19 @@ function gameScreen(g: GameView): string {
   const log = g.log.map((l) => `<li class="${l.tone}">${esc(l.text)}</li>`).join("");
   return `${stripHtml(g)}<div class="turnbar">${bar}</div>
     <div class="body" style="padding-top:6px">
-      ${me ? "" : `<p class="sub" style="margin:8px 0 0">観戦中：全員のコードは裏向きで表示されます。</p>`}
+      ${me || S.local ? "" : `<p class="sub" style="margin:8px 0 0">観戦中：全員のコードは裏向きで表示されます。</p>`}
       ${seats}
       <details class="log"><summary>ログ（新しい順）</summary><ol>${log}</ol></details>
+      ${S.local ? `<div style="text-align:center;margin-top:8px"><button class="link" data-act="local-quit">ゲームをやめる</button></div>` : ""}
     </div>
     ${dockHtml(g, me, myTurn)}`;
 }
 
 function dockHtml(g: GameView, me: PlayerView | null, myTurn: boolean): string {
+  const curP = g.players[g.turn];
+  if (isCpu(curP.id) && g.phase !== "won" && g.phase !== "lost" && !myTurn) {
+    return `<div class="dock"><p class="guide" style="margin:0">${esc(curP.name)}（CPU）が考えています…</p></div>`;
+  }
   if (!me) return "";
   if (!myTurn) {
     const cur = g.players[g.turn];
@@ -647,6 +702,12 @@ app.addEventListener("input", (e) => {
 
 app.addEventListener("change", (e) => {
   const t = e.target as HTMLInputElement;
+  if (t.dataset.kind !== undefined) {
+    S.localKinds[Number(t.dataset.kind)] = t.value as SeatKind;
+    localStorage.setItem("kh.localKinds", JSON.stringify(S.localKinds));
+    render();
+    return;
+  }
   const c = t.dataset.custom;
   if (!c) return;
   const [prefix, key] = c.split(":") as [string, keyof CustomSettings];
@@ -685,6 +746,8 @@ function doAct(act: string) {
   }
   if (act === "copy") return copyCode();
   if (act === "skip") return void sendMsg({ type: "skip" });
+  if (act.startsWith("addcpu:")) return void sendMsg({ type: "addCpu", level: act.slice(7) as CpuLevel });
+  if (act.startsWith("rmcpu:")) return void sendMsg({ type: "removeCpu", id: act.slice(6) });
   if (act === "leave") return sendMsg({ type: "leave" });
   if (act === "start") {
     if ((S.room?.members.length ?? 0) < 2) return toast("2人以上そろうと開始できます");
@@ -697,6 +760,7 @@ function doAct(act: string) {
   }
   if (act === "local-start") return startLocal(S.localSelection);
   if (act === "local-quit") {
+    clearTimeout(localCpuTimer);
     S.local = null;
     return render();
   }
@@ -775,31 +839,65 @@ function confirm(g: GameView) {
 // ---------------------------------------------------------------- ローカルモード
 
 function startLocal(sel: Selection) {
-  const names = S.localNames.map((n) => n.replace(/\s+/g, " ").trim().slice(0, 12)).filter(Boolean);
-  if (names.length < 2) return showHomeError("ローカルで遊ぶには2人以上の名前を入力してください");
+  const seats: { id: string; name: string }[] = [];
+  S.localKinds.forEach((kind, i) => {
+    const name = (S.localNames[i] ?? "").replace(/\s+/g, " ").trim().slice(0, 12);
+    if (kind === "human" && name) seats.push({ id: `L${i}`, name });
+    else if (kind === "normal" || kind === "easy") seats.push({ id: `cpu-${kind}-L${i}xxxxxx`, name: name || CPU_NAMES[i] });
+  });
+  if (!seats.some((p) => !isCpu(p.id))) return showHomeError("人の席に名前を1人以上入れてください");
+  if (seats.length < 2) return showHomeError("2席以上で開始できます（CPU も数えます）");
   if ("mission" in sel && sel.mission > S.localCleared + 1) sel = { mission: S.localCleared + 1 };
-  const members = names.map((name, i) => ({ id: `L${i}`, name }));
   S.homeError = "";
-  S.local = { game: newGame(members, resolveConfig(sel, names.length)), names, selection: sel, revealed: false };
+  S.local = { game: newGame(seats, resolveConfig(sel, seats.length)), names: seats.map((p) => p.name), selection: sel, revealed: false };
   syncSelectionReset(currentGame());
   render();
+  localCpuTick();
 }
 
-function localAct(action: Action) {
+/** 行動を当てはめ、表示とクリア記録を更新する */
+function localApply(state: GameState) {
   const L = S.local!;
-  const g = L.game;
-  const r = applyAction(g, g.players[g.turn].id, action);
-  if (!r.ok) return toast(r.error);
-  L.game = r.state;
-  S.flash = { seq: r.state.logSeq, at: Date.now() };
+  const prev = currentGame();
+  L.game = state;
+  S.flash = { seq: state.logSeq, at: Date.now() };
   window.setTimeout(render, FLASH_MS + 50);
-  if (r.state.phase === "won" && r.state.config.mission) {
-    S.localCleared = Math.max(S.localCleared, r.state.config.mission);
+  if (state.phase === "won" && state.config.mission) {
+    S.localCleared = Math.max(S.localCleared, state.config.mission);
     localStorage.setItem("kh.localCleared", String(S.localCleared));
   }
   L.revealed = false;
-  syncSelectionReset(currentGame());
+  const next = currentGame();
+  // 人が1人のときは、オンラインと同じように仲間（CPU）の行動を知らせる
+  if (L.game.players.filter((p) => !isCpu(p.id)).length === 1) noticeChanges(prev, next);
+  syncSelectionReset(next);
   render();
+  localCpuTick();
+}
+
+function localAct(action: Action) {
+  const g = S.local!.game;
+  const r = applyAction(g, g.players[g.turn].id, action);
+  if (!r.ok) return toast(r.error);
+  localApply(r.state);
+}
+
+/** CPU の番なら、少し待ってから打たせる */
+let localCpuTimer: number | undefined;
+function localCpuTick() {
+  clearTimeout(localCpuTimer);
+  const L = S.local;
+  if (!L) return;
+  const g = L.game;
+  if (g.phase === "won" || g.phase === "lost") return;
+  const cur = g.players[g.turn];
+  const level = cpuLevelOf(cur.id);
+  if (!level) return;
+  localCpuTimer = window.setTimeout(() => {
+    if (S.local !== L) return;
+    const r = applyAction(L.game, cur.id, chooseAction(viewFor(L.game, cur.id), level));
+    if (r.ok) localApply(r.state);
+  }, CPU_DELAY_MS);
 }
 
 render();

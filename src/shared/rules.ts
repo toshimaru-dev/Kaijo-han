@@ -15,6 +15,8 @@ export interface Wire {
   value: number;
   cut: boolean;
   token?: Token;
+  /** 外したときに本人が宣言した値（全員に知られている） */
+  claim?: Token;
 }
 
 export interface PlayerState {
@@ -413,6 +415,7 @@ export function applyAction(prev: GameState, playerId: string, action: Action): 
       return { ok: true, state };
     } else {
       state.mistakes += 1;
+      mine.w.claim = tokenFor(mine.w);
       if (state.config.tokenOnMiss) tgt.w.token = tokenFor(tgt.w);
       addLog(
         state,
@@ -447,6 +450,7 @@ export function applyAction(prev: GameState, playerId: string, action: Action): 
       return { ok: true, state };
     } else {
       state.mistakes += 1;
+      mine.w.claim = tokenFor(mine.w);
       addLog(state, `${player.name}がダブル探知で${who}に「${label(mine.w)}」？ 外れ、起爆装置+1`, "ng");
     }
     if (!checkEnd(state)) advanceTurn(state);
@@ -511,6 +515,7 @@ export interface WireView {
   color?: Color;
   value?: number;
   token?: Token;
+  claim?: Token;
 }
 
 export interface PlayerView {
@@ -541,8 +546,8 @@ export function viewFor(state: GameState, viewerId: string | null): GameView {
       usedDouble: p.usedDouble,
       wires: p.wires.map((w) =>
         ended || w.cut || i === me
-          ? { id: w.id, cut: w.cut, color: w.color, value: w.value, token: w.token }
-          : { id: w.id, cut: false, token: w.token },
+          ? { id: w.id, cut: w.cut, color: w.color, value: w.value, token: w.token, claim: w.claim }
+          : { id: w.id, cut: false, token: w.token, claim: w.claim },
       ),
     })),
   };
