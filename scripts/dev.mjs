@@ -13,7 +13,11 @@ const ctx = await esbuild.context({
 });
 await ctx.watch();
 
-const server = spawn("npx", ["tsx", "watch", "src/server/index.ts"], { stdio: "inherit" });
+// 本番（自動起動、8787）とぶつからないよう、開発はポートと保存先を分ける
+const server = spawn("npx", ["tsx", "watch", "src/server/index.ts"], {
+  stdio: "inherit",
+  env: { ...process.env, PORT: process.env.PORT ?? "8788", DATA_FILE: process.env.DATA_FILE ?? "data/dev-rooms.json" },
+});
 const stop = () => { server.kill(); ctx.dispose(); process.exit(0); };
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);

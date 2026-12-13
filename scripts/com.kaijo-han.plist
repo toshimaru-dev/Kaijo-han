@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 解除班サーバーの自動起動設定。scripts/service.sh install で ~/Library/LaunchAgents に置く -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.kaijo-han</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>dist/server/index.js</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/toshiki-kojima/my-project/Kaijo-han</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>NODE_ENV</key><string>production</string>
+    <key>PORT</key><string>8787</string>
+    <key>DATA_FILE</key><string>/Users/toshiki-kojima/my-project/Kaijo-han/data/rooms.json</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>5</integer>
+  <key>StandardOutPath</key><string>/Users/toshiki-kojima/Library/Logs/kaijo-han.log</string>
+  <key>StandardErrorPath</key><string>/Users/toshiki-kojima/Library/Logs/kaijo-han.log</string>
+</dict>
+</plist>

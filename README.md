@@ -18,7 +18,20 @@ npm run dev      # ブラウザ側の監視ビルド＋サーバー
 npm test         # ルールのテスト
 ```
 
-http://localhost:8787 を開く。本番用は `npm run build && npm start`。
+開発サーバーは http://localhost:8788 （保存先 `data/dev-rooms.json`）。
+
+## 本番（この Mac で常時起動）
+
+LaunchAgent（`com.kaijo-han`）でログイン時に起動し、落ちても自動で再起動する。ポートは 8787、保存先は `data/rooms.json`、ログは `~/Library/Logs/kaijo-han.log`。
+
+```bash
+scripts/service.sh install   # ビルドして登録・起動
+scripts/service.sh restart   # コードを更新したら、ビルドし直して再起動
+scripts/service.sh status    # 状態とログ
+scripts/service.sh stop      # 止めて登録を外す
+```
+
+公開は Tailscale Funnel（443 → 127.0.0.1:8787）。
 
 部屋の状態は `data/rooms.json` に保存され、サーバーを再起動しても続きから遊べる（保存先は環境変数 `DATA_FILE` で変更可）。
 
