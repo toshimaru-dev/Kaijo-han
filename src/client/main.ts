@@ -317,6 +317,8 @@ function render() {
   }
   if (S.toast) html += `<div class="toast" role="status">${esc(S.toast)}</div>`;
   app.innerHTML = html;
+  // ゲーム中だけ、広い画面で2列のレイアウトを使う
+  app.classList.toggle("wide", !!g && g.phase !== "won" && g.phase !== "lost" && !(S.local && needsBlind(S.local)));
 }
 
 function homeScreen(): string {
@@ -560,14 +562,24 @@ function gameScreen(g: GameView): string {
     : `<span>${myTurn ? "あなたの手番" : `${esc(cur.name)}の手番`}</span><span>${nextName ? `次：${esc(nextName)}` : ""}</span>`;
   const seats = orderedSeats(g).map((i) => seatHtml(g, g.players[i], i, i === g.me)).join("");
   const log = g.log.map((l) => `<li class="${l.tone}">${esc(l.text)}</li>`).join("");
+  const quit = S.local ? `<div class="quit"><button class="link" data-act="local-quit">ゲームをやめる</button></div>` : "";
+  // 狭い画面：盤面 → ログ（折りたたみ）→ 下に固定の操作欄
+  // 広い画面：左に盤面、右に操作欄とログ（開いたまま）を並べる
   return `${stripHtml(g)}<div class="turnbar">${bar}</div>
-    <div class="body" style="padding-top:6px">
-      ${me || S.local ? "" : `<p class="sub" style="margin:8px 0 0">観戦中：全員のコードは裏向きで表示されます。</p>`}
-      ${seats}
-      <details class="log"><summary>ログ（新しい順）</summary><ol>${log}</ol></details>
-      ${S.local ? `<div style="text-align:center;margin-top:8px"><button class="link" data-act="local-quit">ゲームをやめる</button></div>` : ""}
-    </div>
-    ${dockHtml(g, me, myTurn)}`;
+    <div class="game-grid">
+      <div class="body board" style="padding-top:6px">
+        ${me || S.local ? "" : `<p class="sub" style="margin:8px 0 0">観戦中：全員のコードは裏向きで表示されます。</p>`}
+        ${seats}
+        <details class="log narrow-only"><summary>ログ（新しい順）</summary><ol>${log}</ol></details>
+        <div class="narrow-only">${quit}</div>
+      </div>
+      <aside class="side">
+        ${dockHtml(g, me, myTurn)}
+        <section class="sidelog wide-only" aria-label="ログ"><h2>ログ（新しい順）</h2><ol>${log}</ol></section>
+        ${me && myTurn ? `<p class="keys wide-only">キー操作：<kbd>1</kbd>〜<kbd>4</kbd> 行動の切り替え　<kbd>Enter</kbd> 確定　<kbd>Esc</kbd> 選び直し</p>` : ""}
+        <div class="wide-only">${quit}</div>
+      </aside>
+    </div>`;
 }
 
 function dockHtml(g: GameView, me: PlayerView | null, myTurn: boolean): string {
@@ -723,6 +735,35 @@ app.addEventListener("change", (e) => {
 app.addEventListener("keydown", (e) => {
   const t = e.target as HTMLInputElement;
   if (e.key === "Enter" && t.dataset.bind === "codeInput") doAct("join");
+});
+
+// キーボード操作（主にパソコン向け）：1〜4 行動の切り替え、Enter 確定、Esc 選び直し
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target as HTMLElement;
+  if (t.closest("input, textarea, select")) return;
+  const g = currentGame();
+  if (!g || g.phase === "won" || g.phase === "lost" || (S.local && needsBlind(S.local))) return;
+  if (!myRole(g).myTurn) return;
+  const tabs: Tab[] = ["ask", "double", "solo", "red"];
+  if (g.phase === "playing" && /^[1-4]$/.test(e.key)) {
+    e.preventDefault();
+    doAct(`tab:${tabs[Number(e.key) - 1]}`);
+  } else if (e.key === "Enter") {
+    // ボタンにフォーカスがあるときは、そのボタンの動作に任せる
+    if (t.closest("button")) return;
+    const c = app.querySelector<HTMLElement>('[data-act="confirm"]');
+    if (c && c.getAttribute("aria-disabled") !== "true") {
+      e.preventDefault();
+      doAct("confirm");
+    }
+  } else if (e.key === "Escape") {
+    if (S.mine === null && S.targets.length === 0) return;
+    e.preventDefault();
+    S.mine = null;
+    S.targets = [];
+    render();
+  }
 });
 
 app.addEventListener("click", (e) => {

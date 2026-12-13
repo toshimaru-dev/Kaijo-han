@@ -121,6 +121,38 @@ button.mission{cursor:pointer}
 @keyframes flash{50%{transform:scale(1.12)}}
 @media (prefers-reduced-motion: reduce){ .tile{transition:none} .tile.sel{transform:none} .tile.flash{animation:none} }
   .tile.back.claim{color:var(--ink);font-weight:800;background-image:none;border-style:dashed}
+  /* ---- 広い画面（パソコン）：ゲーム中は2列 ---- */
+  .wide-only{display:none}
+  .side{display:contents}
+  .game-grid{flex:1;display:flex;flex-direction:column}
+  .game-grid .board{flex:1}
+  .quit{text-align:center;margin-top:8px}
+  .keys{font-size:12px;color:var(--ink2);margin:10px 2px 0;line-height:1.9}
+  kbd{font:inherit;font-size:11px;border:1.5px solid var(--mute);border-bottom-width:3px;border-radius:6px;padding:0 5px;background:var(--face)}
+  @media (min-width: 960px){
+    #app.wide{max-width:1200px}
+    #app.wide .narrow-only{display:none}
+    #app.wide .wide-only{display:block}
+    #app.wide .game-grid{flex:none;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px;align-items:start;padding:0 24px 32px}
+    #app.wide .strip,#app.wide .turnbar{padding-left:24px;padding-right:24px}
+    #app.wide .strip-top,#app.wide .turnbar{font-size:14px}
+    #app.wide .board{padding:6px 0 0}
+    #app.wide .side{display:flex;flex-direction:column;position:sticky;top:120px;margin-top:20px;max-height:calc(100dvh - 140px)}
+    #app.wide .dock{position:static;border:1.5px solid var(--mute);border-radius:16px;padding:14px}
+    #app.wide .sidelog{margin-top:14px;border:1.5px solid var(--mute);border-radius:16px;padding:10px 14px;overflow:auto;min-height:120px;flex:1}
+    #app.wide .sidelog h2{font-size:13px;font-weight:600;color:var(--ink2);margin:2px 0 6px}
+    #app.wide .sidelog ol{list-style:none;padding:0;margin:0;font-size:13px}
+    #app.wide .sidelog li{padding:5px 0;border-bottom:1px solid var(--mute);line-height:1.5}
+    #app.wide .sidelog li.ok{color:var(--ok)} #app.wide .sidelog li.ng{color:var(--ng)}
+    #app.wide .seat{margin-top:22px}
+    #app.wide .seat-h{font-size:15px}
+    #app.wide .seat-h .avatar{width:40px;height:40px}
+    #app.wide .rack{gap:8px}
+    #app.wide .tile{max-width:72px;height:68px;font-size:22px;border-radius:12px}
+    #app.wide .rack.dense .tile{height:60px;font-size:19px}
+    #app.wide .tile .tag{font-size:11px}
+    #app.wide .tile.pick:hover:not(.sel){transform:translateY(-3px);box-shadow:0 0 0 2px var(--line)}
+  }
 </style>
 </head>
 <body>
