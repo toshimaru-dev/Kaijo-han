@@ -466,10 +466,6 @@ function tileHtml(w: WireView, opts: { own: boolean; pick: boolean; sel: boolean
   } else if (w.token && w.token.kind !== "parity") {
     cls += w.token.kind === "yellow" ? " y" : " b";
     face = tokenLabel(w.token);
-  } else if (w.claim && w.claim.kind !== "parity") {
-    // 外したときに本人が宣言した値（裏向きのまま、宣言だけ見える）
-    cls += " back claim";
-    face = tokenLabel(w.claim);
   } else {
     cls += " back";
   }
@@ -480,16 +476,12 @@ function tileHtml(w: WireView, opts: { own: boolean; pick: boolean; sel: boolean
   if (opts.flash) cls += ` flash ${opts.flash}`;
   const tag = w.token
     ? `<span class="tag">札${w.token.kind === "parity" ? " " + tokenLabel(w.token) : ""}</span>`
-    : w.claim && !known
-      ? `<span class="tag">宣言</span>`
-      : "";
+    : "";
   const desc = known
     ? `${face}${w.cut ? "（切断済み）" : ""}`
     : w.token
       ? `番号札 ${tokenLabel(w.token)}`
-      : w.claim
-        ? `裏向き（${tokenLabel(w.claim)} と宣言済み）`
-        : "裏向き";
+      : "裏向き";
   const attrs = opts.pick ? `data-act="wire:${w.id}" aria-pressed="${opts.sel}"` : `tabindex="-1" aria-disabled="true"`;
   return `<button class="${cls}" ${attrs} aria-label="${esc(desc)}">${esc(face)}${tag}</button>`;
 }
@@ -537,6 +529,7 @@ function seatHtml(g: GameView, p: PlayerView, idx: number, own: boolean): string
     <div class="seat-h">${avatar(p.seat)}<b>${who}</b><span class="pill">${esc(cpuLabel(p) ?? CHARACTERS[p.seat % 5].name)}</span>
       ${turn ? `<span class="pill">${g.phase === "setup" ? "番号札" : "手番"}</span>` : ""}
       ${p.usedDouble ? `<span class="pill">W済</span>` : ""}${empty ? `<span class="pill">完了</span>` : ""}
+      ${(p.claims ?? []).length ? `<span class="pill" title="外したときに口にした値。持っていることだけが分かります" aria-label="${esc(p.name)}は${p.claims.map(tokenLabel).join("、")}を持っている">宣言 ${p.claims.map((t) => esc(tokenLabel(t))).join("・")}</span>` : ""}
       ${S.room && !S.local && S.room.members.find((m) => m.id === p.id)?.connected === false ? `<span class="pill off">接続待ち</span>` : ""}</div>
     ${rackHtml(g, p, own)}</div>`;
 }

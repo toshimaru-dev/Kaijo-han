@@ -10,22 +10,20 @@ type Cand = number | "Y" | "R";
 
 type Rng = () => number;
 
-/** 見えている中身（見えなければ null）。番号札と、外したときの宣言も手がかりにする */
+/** 見えている中身（見えなければ null）。番号札も手がかりにする */
 function knownOf(w: WireView): Cand | null {
   if (w.color === "blue") return w.value!;
   if (w.color === "yellow") return "Y";
   if (w.color === "red") return "R";
-  for (const t of [w.token, w.claim]) {
-    if (t?.kind === "value") return t.value;
-    if (t?.kind === "yellow") return "Y";
-  }
+  if (w.token?.kind === "value") return w.token.value;
+  if (w.token?.kind === "yellow") return "Y";
   return null;
 }
 
 /** 並び順の手がかりに使える正確な値（見えなければ null） */
 function exactValue(w: WireView): number | null {
   if (w.value !== undefined) return w.value;
-  for (const t of [w.token, w.claim]) if (t?.kind === "value") return t.value;
+  if (w.token?.kind === "value") return w.token.value;
   return null;
 }
 
@@ -129,6 +127,20 @@ export function estimate(g: GameView): Beliefs {
         probs.set(w.id, m);
       }
       i = j;
+    }
+    // 外したときの宣言：その人はその値を少なくとも1本持っている（位置は分からない）
+    for (const t of p.claims ?? []) {
+      const k = t.kind === "value" ? String(t.value) : t.kind === "yellow" ? "Y" : null;
+      if (!k) continue;
+      const hidden = ws.filter((w) => probs.has(w.id) && (probs.get(w.id)!.get(k) ?? 0) > 0);
+      const sum = hidden.reduce((a, w) => a + probs.get(w.id)!.get(k)!, 0);
+      if (sum <= 0 || sum >= 1) continue;
+      for (const w of hidden) {
+        const m = probs.get(w.id)!;
+        const pk = Math.min(0.95, m.get(k)! / sum);
+        const rest = 1 - m.get(k)!;
+        for (const [k2, v] of m) m.set(k2, k2 === k ? pk : rest > 0 ? (v * (1 - pk)) / rest : 0);
+      }
     }
   });
   return { unseen, probs };

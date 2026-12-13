@@ -192,3 +192,19 @@ test("番を飛ばす：ほかに回せる人がいなければ飛ばせない",
   s.players[1].wires.forEach((w) => (w.cut = true));
   assert.equal(skipTurn(s, "P1").ok, false);
 });
+
+test("外したとき：位置は伏せ、持っている値だけを宣言として残す。その値を切ると消える", () => {
+  const s0 = fixed([[["blue", 3], ["blue", 5]], [["blue", 4], ["blue", 5]]]);
+  const mine3 = s0.players[0].wires[0].id;
+  const r = ok(applyAction(s0, "p0", { type: "ask", mine: mine3, target: s0.players[1].wires[0].id }));
+  const v = viewFor(r, "p1");
+  assert.deepEqual(v.players[0].claims, [{ kind: "value", value: 3 }]);
+  // 位置（どのコードか）は他の人に見えない
+  assert.equal(v.players[0].wires[0].color, undefined);
+  assert.equal(v.players[0].wires[0].value, undefined);
+  assert.equal(v.players[0].wires[0].token, undefined);
+  // 本人が 3 を切ったら宣言は消える
+  const s2 = structuredClone(r);
+  s2.players[0].wires[0].cut = true;
+  assert.deepEqual(viewFor(s2, "p1").players[0].claims, []);
+});

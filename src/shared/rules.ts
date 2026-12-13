@@ -15,8 +15,15 @@ export interface Wire {
   value: number;
   cut: boolean;
   token?: Token;
-  /** 外したときに本人が宣言した値（全員に知られている） */
-  claim?: Token;
+}
+
+/**
+ * 外したときに本人が口にした値。「その値を持っている」ことだけが全員に知られ、どのコードかは伏せる。
+ * 本人がその値のコードを切るまで有効（cutAt は宣言した時点で切っていた本数）
+ */
+export interface Claim {
+  token: Token;
+  cutAt: number;
 }
 
 export interface PlayerState {
@@ -26,6 +33,7 @@ export interface PlayerState {
   seat: number;
   wires: Wire[];
   usedDouble: boolean;
+  claims?: Claim[];
 }
 
 export type TokenMode = "value" | "parity" | "none";
@@ -367,6 +375,23 @@ function tokenFor(w: Wire): Token {
   return w.color === "yellow" ? { kind: "yellow" } : { kind: "value", value: w.value };
 }
 
+const tokenKey = (t: Token) => (t.kind === "value" ? String(t.value) : t.kind === "yellow" ? "Y" : t.parity);
+const wireKey = (w: Wire) => (w.color === "yellow" ? "Y" : w.color === "red" ? "R" : String(w.value));
+const cutCountOf = (p: PlayerState, key: string) => p.wires.filter((w) => w.cut && wireKey(w) === key).length;
+
+/** 外したときの宣言を残す（同じ値の宣言がまだ有効なら増やさない） */
+function addClaim(p: PlayerState, w: Wire) {
+  const token = tokenFor(w);
+  const key = tokenKey(token);
+  if (activeClaims(p).some((t) => tokenKey(t) === key)) return;
+  p.claims = [...(p.claims ?? []), { token, cutAt: cutCountOf(p, key) }];
+}
+
+/** まだ有効な宣言：宣言のあと、本人がその値のコードを切っていないもの */
+export function activeClaims(p: PlayerState): Token[] {
+  return (p.claims ?? []).filter((c) => cutCountOf(p, tokenKey(c.token)) === c.cutAt).map((c) => c.token);
+}
+
 // ---------------------------------------------------------------- 行動
 
 export function applyAction(prev: GameState, playerId: string, action: Action): ActionResult {
@@ -415,7 +440,7 @@ export function applyAction(prev: GameState, playerId: string, action: Action): 
       return { ok: true, state };
     } else {
       state.mistakes += 1;
-      mine.w.claim = tokenFor(mine.w);
+      addClaim(player, mine.w);
       if (state.config.tokenOnMiss) tgt.w.token = tokenFor(tgt.w);
       addLog(
         state,
@@ -450,7 +475,7 @@ export function applyAction(prev: GameState, playerId: string, action: Action): 
       return { ok: true, state };
     } else {
       state.mistakes += 1;
-      mine.w.claim = tokenFor(mine.w);
+      addClaim(player, mine.w);
       addLog(state, `${player.name}がダブル探知で${who}に「${label(mine.w)}」？ 外れ、起爆装置+1`, "ng");
     }
     if (!checkEnd(state)) advanceTurn(state);
@@ -515,7 +540,6 @@ export interface WireView {
   color?: Color;
   value?: number;
   token?: Token;
-  claim?: Token;
 }
 
 export interface PlayerView {
@@ -524,6 +548,8 @@ export interface PlayerView {
   seat: number;
   wires: WireView[];
   usedDouble: boolean;
+  /** 外したときに口にした値（持っていることだけが分かる。位置は伏せる） */
+  claims: Token[];
 }
 
 export interface GameView extends Omit<GameState, "players"> {
@@ -544,10 +570,11 @@ export function viewFor(state: GameState, viewerId: string | null): GameView {
       name: p.name,
       seat: p.seat,
       usedDouble: p.usedDouble,
+      claims: ended ? [] : activeClaims(p),
       wires: p.wires.map((w) =>
         ended || w.cut || i === me
-          ? { id: w.id, cut: w.cut, color: w.color, value: w.value, token: w.token, claim: w.claim }
-          : { id: w.id, cut: false, token: w.token, claim: w.claim },
+          ? { id: w.id, cut: w.cut, color: w.color, value: w.value, token: w.token }
+          : { id: w.id, cut: false, token: w.token },
       ),
     })),
   };
