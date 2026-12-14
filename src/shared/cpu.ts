@@ -67,6 +67,10 @@ export function estimate(g: GameView): Beliefs {
     }
   const u = (k: string) => Math.max(0, unseen.get(k) ?? 0);
   const gaps = Math.max(1, maxBlue - 1);
+  // 赤の手がかりがあれば、赤はそのすき間にだけあるとみなす（候補が多いときは均等に割る）
+  const hintGaps = g.redGaps ?? [];
+  const redShare = (gp: number) =>
+    hintGaps.length === 0 ? 1 / gaps : hintGaps.filter((x) => x === gp).length / hintGaps.length;
 
   const probs = new Map<number, Map<string, number>>();
   g.players.forEach((p, pi) => {
@@ -97,7 +101,7 @@ export function estimate(g: GameView): Beliefs {
       for (let gp = 1; gp < maxBlue; gp++) {
         const pos = gp + 0.5;
         if (pos <= lo || pos >= hi) continue;
-        atoms.push({ pos, key: "Y", w: u("Y") / gaps }, { pos, key: "R", w: u("R") / gaps });
+        atoms.push({ pos, key: "Y", w: u("Y") / gaps }, { pos, key: "R", w: u("R") * redShare(gp) });
       }
       atoms.sort((a, b) => a.pos - b.pos);
       const W = atoms.reduce((a, b) => a + b.w, 0);

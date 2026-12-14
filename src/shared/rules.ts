@@ -38,6 +38,12 @@ export interface PlayerState {
 
 export type TokenMode = "value" | "parity" | "none";
 
+/**
+ * 赤の手がかり。赤は数字のすき間（3と4の間など）に入る。
+ * exact：赤があるすき間をそのまま公開／among：本物に偽の候補を混ぜて candidates か所を公開／none：なし
+ */
+export type RedHint = { kind: "exact" } | { kind: "among"; candidates: number } | { kind: "none" };
+
 export interface GameConfig {
   mission: number | null;
   name: string;
@@ -50,6 +56,8 @@ export interface GameConfig {
   turnLimit: number | null;
   doubleAllowed: boolean;
   tokenOnMiss: boolean;
+  /** 古い保存データには無い（＝手がかりなし） */
+  redHint?: RedHint;
 }
 
 export interface LogEntry {
@@ -71,6 +79,8 @@ export interface GameState {
   log: LogEntry[];
   logSeq: number;
   result?: { reason: string };
+  /** 赤の手がかりとして全員に見せる「すき間」。g なら g と g+1 の間（重なりあり・小さい順） */
+  redGaps?: number[];
   /** 直前の行動に関わったコード（画面で強調する） */
   lastAction?: { actor: number; wires: number[]; tone: LogEntry["tone"] };
 }
@@ -99,7 +109,12 @@ export interface MissionDef {
   turnLimit: boolean;
   doubleAllowed: boolean;
   tokenOnMiss: boolean;
+  redHint: RedHint;
 }
+
+const EXACT: RedHint = { kind: "exact" };
+const among = (candidates: number): RedHint => ({ kind: "among", candidates });
+const NONE: RedHint = { kind: "none" };
 
 const M = (
   no: number,
@@ -109,9 +124,10 @@ const M = (
   red: number,
   yellow: number,
   mistakeDelta: number,
+  redHint: RedHint,
   extra: Partial<Pick<MissionDef, "tokenMode" | "turnLimit" | "doubleAllowed" | "tokenOnMiss">> = {},
 ): MissionDef => ({
-  no, name, summary, maxBlue, red, yellow, mistakeDelta,
+  no, name, summary, maxBlue, red, yellow, mistakeDelta, redHint,
   tokenMode: extra.tokenMode ?? "value",
   turnLimit: extra.turnLimit ?? false,
   doubleAllowed: extra.doubleAllowed ?? true,
@@ -119,16 +135,16 @@ const M = (
 });
 
 export const MISSIONS: MissionDef[] = [
-  M(1, "訓練", "青1〜6だけ。まずは流れをつかもう", 6, 0, 0, 1),
-  M(2, "初出動", "赤が1本まぎれている", 12, 1, 0, 0),
-  M(3, "黄色いコード", "黄は黄どうしで一致する", 12, 1, 2, 0),
-  M(4, "二重の罠", "赤が2本に増える", 12, 2, 2, 0),
-  M(5, "手がかりなし", "開始時の番号札がない", 12, 1, 2, 0, { tokenMode: "none" }),
-  M(6, "偶数か奇数か", "開始時の番号札は偶奇だけ", 12, 2, 2, 0, { tokenMode: "parity" }),
-  M(7, "時間切れ", "全員の手番の合計に上限がある", 12, 2, 2, 0, { turnLimit: true }),
-  M(8, "壊れた計器", "ダブル探知なし、外しても番号札がつかない", 12, 2, 2, 0, { doubleAllowed: false, tokenOnMiss: false }),
-  M(9, "不安定な起爆装置", "赤3本、ミス許容が1つ減る", 12, 3, 2, -1),
-  M(10, "最終任務", "番号札なし、手番上限あり、赤3・黄4", 12, 3, 4, -1, { tokenMode: "none", turnLimit: true }),
+  M(1, "訓練", "青1〜6だけ。まずは流れをつかもう", 6, 0, 0, 1, NONE),
+  M(2, "初出動", "赤が1本まぎれている。赤の場所は分かっている", 12, 1, 0, 0, EXACT),
+  M(3, "黄色いコード", "黄は黄どうしで一致する。赤の場所は分かっている", 12, 1, 2, 0, EXACT),
+  M(4, "二重の罠", "赤が2本。赤の候補は3か所", 12, 2, 2, 0, among(3)),
+  M(5, "手がかりなし", "開始時の番号札がない。赤の候補は3か所", 12, 1, 2, 0, among(3), { tokenMode: "none" }),
+  M(6, "偶数か奇数か", "開始時の番号札は偶奇だけ。赤の候補は4か所", 12, 2, 2, 0, among(4), { tokenMode: "parity" }),
+  M(7, "時間切れ", "全員の手番の合計に上限がある。赤の候補は4か所", 12, 2, 2, 0, among(4), { turnLimit: true }),
+  M(8, "壊れた計器", "ダブル探知なし、外しても番号札がつかない。赤の候補は4か所", 12, 2, 2, 0, among(4), { doubleAllowed: false, tokenOnMiss: false }),
+  M(9, "不安定な起爆装置", "赤3本、ミス許容が1つ減る。赤の候補は5か所", 12, 3, 2, -1, among(5)),
+  M(10, "最終任務", "番号札なし、手番上限あり、赤3・黄4。赤の手がかりなし", 12, 3, 4, -1, NONE, { tokenMode: "none", turnLimit: true }),
 ];
 
 export interface CustomSettings {
@@ -136,6 +152,8 @@ export interface CustomSettings {
   red: number;
   yellow: number;
   mistakeLimit: number;
+  /** 赤の手がかり：0＝場所が分かる、1〜3＝偽の候補をその数だけ混ぜる、-1＝なし */
+  redHint: number;
 }
 
 export function clampCustom(c: Partial<CustomSettings>): CustomSettings {
@@ -148,6 +166,7 @@ export function clampCustom(c: Partial<CustomSettings>): CustomSettings {
     red: n(c.red, 0, 3, 1),
     yellow: n(c.yellow, 0, 4, 2),
     mistakeLimit: n(c.mistakeLimit, 1, 8, 3),
+    redHint: n(c.redHint, -1, 3, 0),
   };
 }
 
@@ -173,13 +192,15 @@ export function resolveConfig(
       turnLimit: m.turnLimit ? turnLimitFor(m.maxBlue, m.yellow, players) : null,
       doubleAllowed: m.doubleAllowed,
       tokenOnMiss: m.tokenOnMiss,
+      redHint: m.redHint,
     };
   }
-  const c = clampCustom(sel.custom);
+  const { redHint, ...c } = clampCustom(sel.custom);
   return {
     mission: null,
     name: "カスタム",
     ...c,
+    redHint: redHint < 0 ? NONE : redHint === 0 ? EXACT : among(c.red + redHint),
     tokenMode: "value",
     turnLimit: null,
     doubleAllowed: true,
@@ -213,6 +234,21 @@ function specialValues(count: number, maxBlue: number, taken: Set<number>, rng: 
     }
   }
   return out;
+}
+
+/** 赤の手がかりとして見せるすき間を決める（本物は必ず含む） */
+export function redGapsFor(config: GameConfig, redValues: number[], rng: Rng): number[] {
+  const hint = config.redHint ?? { kind: "none" };
+  if (hint.kind === "none" || redValues.length === 0) return [];
+  const real = redValues.map((v) => Math.floor(v));
+  if (hint.kind === "exact") return real.sort((a, b) => a - b);
+  const set = new Set(real);
+  const pool = shuffle(
+    Array.from({ length: Math.max(0, config.maxBlue - 1) }, (_, i) => i + 1).filter((g) => !set.has(g)),
+    rng,
+  );
+  while (set.size < hint.candidates && pool.length) set.add(pool.pop()!);
+  return [...set].sort((a, b) => a - b);
 }
 
 export function newGame(
@@ -249,6 +285,7 @@ export function newGame(
     turnsUsed: 0,
     log: [],
     logSeq: 0,
+    redGaps: redGapsFor(config, wires.filter((w) => w.color === "red").map((w) => w.value), rng),
   };
   addLog(state, `${config.mission ? `ミッション${config.mission}「${config.name}」` : "カスタム設定"}を開始`, "info");
   const first = config.tokenMode === "none" ? null : nextSetupPlayer(state, -1);

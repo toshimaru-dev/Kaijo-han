@@ -318,7 +318,8 @@ function selectionSummary(sel: Selection, players: number): string {
     return `赤${c.red}・黄${c.yellow}・ミス許容${c.mistakeLimit}${c.turnLimit ? `・手番上限${c.turnLimit}` : ""}｜${m.summary}`;
   }
   const c = sel.custom;
-  return `青1〜${c.maxBlue}・赤${c.red}・黄${c.yellow}・ミス許容${c.mistakeLimit}`;
+  const hint = !c.red ? "" : c.redHint < 0 ? "・赤の手がかりなし" : c.redHint === 0 ? "・赤の場所が分かる" : `・赤の候補${c.red + c.redHint}か所`;
+  return `青1〜${c.maxBlue}・赤${c.red}・黄${c.yellow}・ミス許容${c.mistakeLimit}${hint}`;
 }
 
 // ---------------------------------------------------------------- 画面
@@ -429,6 +430,7 @@ function howTo(): string {
     <p>全員のコードは配られた時点で小さい順に並んでいます。自分のコードは見えますが、仲間のコードは見えません。</p>
     <p><b>指して聞く</b>：自分のコードを1本選び、仲間のコードを1本指して「同じ数字？」と聞きます。同じなら2本とも切断。違えば起爆装置が1つ進み、指したコードに正しい番号札がつきます。<b>赤を指すと即爆発</b>。</p>
     <p><b>ダブル探知</b>（1人1回）：同じ仲間のコードを2本指して聞けます。<b>ソロ切断</b>：ある数字の残りが全部自分の手元にあれば、まとめて切れます。<b>赤を公開</b>：残りが赤だけになったら使えます。</p>
+    <p><b>並び順</b>：コードは小さい順に並んでいて、赤と黄は数字の間（たとえば3と4の間）に入ります。ミッションによっては「赤 3〜4」のように赤の場所や候補が上に出ます。</p>
     <p>赤以外のコードを全部切れば成功。自分の数字をそのまま口に出すのは禁止、相談は自由です。</p>
   </details>`;
 }
@@ -454,7 +456,11 @@ function missionPicker(sel: Selection, cleared: number, editable: boolean, prefi
   if (isCustom && editable) {
     const field = (k: keyof CustomSettings, lab: string, min: number, max: number) =>
       `<label class="f" style="margin:0">${lab}<input class="t sm" type="number" inputmode="numeric" min="${min}" max="${max}" data-custom="${prefix}:${k}" value="${c[k]}"></label>`;
-    rows.push(`<div class="custom">${field("maxBlue", "青の最大", 6, 12)}${field("red", "赤", 0, 3)}${field("yellow", "黄", 0, 4)}${field("mistakeLimit", "ミス許容", 1, 8)}</div>`);
+    const hintOpts: [number, string][] = [[0, "場所が分かる"], [1, "候補 +1か所"], [2, "候補 +2か所"], [3, "候補 +3か所"], [-1, "なし"]];
+    const hintSel = `<label class="f" style="margin:0;grid-column:1/-1">赤の手がかり<select class="t sm" data-custom="${prefix}:redHint">${hintOpts
+      .map(([v, l]) => `<option value="${v}" ${c.redHint === v ? "selected" : ""}>${l}</option>`)
+      .join("")}</select></label>`;
+    rows.push(`<div class="custom">${field("maxBlue", "青の最大", 6, 12)}${field("red", "赤", 0, 3)}${field("yellow", "黄", 0, 4)}${field("mistakeLimit", "ミス許容", 1, 8)}${hintSel}</div>`);
   }
   return rows.join("");
 }
@@ -531,8 +537,34 @@ function stripHtml(g: GameView, wide: boolean): string {
       <span class="gauge" role="img" aria-label="起爆装置 ${g.mistakes}/${lim}${leftMiss === 1 ? "、あと1回で爆発" : ""}">${fuse}<span style="margin-left:4px">${g.mistakes}/${lim}</span>${warn}</span>
       ${turns}</div>
     <div class="counts" style="grid-template-columns:repeat(${cols},1fr)" aria-label="数字ごとの切断数">${cells.join("")}</div>
+    ${redHintHtml(g)}
     ${g.log[0] ? `<div class="last">直前：${esc(g.log[0].text)}</div>` : ""}
   </header>`;
+}
+
+/** 赤の手がかり。「3〜4」は 3 と 4 の間（並び順でその位置に入る） */
+function redHintHtml(g: GameView): string {
+  const red = g.config.red;
+  if (!red) return "";
+  const gaps = g.redGaps ?? [];
+  const hint = g.config.redHint ?? { kind: "none" };
+  // 同じすき間に複数あるときは「×2」とまとめる
+  const uniq = [...new Set(gaps)];
+  const times = (gp: number) => gaps.filter((x) => x === gp).length;
+  const chip = (gp: number) => `<span class="gap">${gp}〜${gp + 1}${times(gp) > 1 ? ` ×${times(gp)}` : ""}</span>`;
+  let body: string;
+  let aria: string;
+  if (hint.kind === "exact" && gaps.length) {
+    body = `${uniq.map(chip).join("")}<span class="rh-note">の間</span>`;
+    aria = `赤${red}本：${uniq.map((x) => `${x}と${x + 1}の間${times(x) > 1 ? `に${times(x)}本` : ""}`).join("、")}`;
+  } else if (hint.kind === "among" && gaps.length) {
+    body = `${uniq.map(chip).join("")}<span class="rh-note">のどこかに${red}本</span>`;
+    aria = `赤${red}本：${uniq.map((x) => `${x}と${x + 1}の間`).join("、")}のどこか`;
+  } else {
+    body = `<span class="rh-note">場所の手がかりなし</span>`;
+    aria = `赤${red}本：場所の手がかりなし`;
+  }
+  return `<div class="redhint" aria-label="${esc(aria)}"><b>赤 ${red}本</b>${body}</div>`;
 }
 
 function flashing(g: GameView, id: number): boolean {

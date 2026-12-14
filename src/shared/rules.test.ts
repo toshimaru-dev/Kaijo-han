@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyAction, skipTurn, newGame, resolveConfig, turnLimitFor, viewFor,
-  type GameState, type Wire, type GameConfig,
+  applyAction, skipTurn, newGame, resolveConfig, turnLimitFor, viewFor, redGapsFor,
+  type GameState, type Wire, type GameConfig, type RedHint,
 } from "./rules.js";
 
 const members = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
@@ -207,4 +207,24 @@ test("外したとき：位置は伏せ、持っている値だけを宣言と�
   const s2 = structuredClone(r);
   s2.players[0].wires[0].cut = true;
   assert.deepEqual(viewFor(s2, "p1").players[0].claims, []);
+});
+
+test("赤の手がかり：場所が分かる／候補に本物が必ず入る／なし", () => {
+  const cfg = (redHint: RedHint, red = 2): GameConfig => ({ ...resolveConfig({ mission: 4 }, 3), red, redHint });
+  for (let seed = 1; seed <= 50; seed++) {
+    let x = seed;
+    const rng = () => ((x = (x * 16807) % 2147483647) / 2147483647);
+    const real = [3.4, 7.2];
+    assert.deepEqual(redGapsFor(cfg({ kind: "exact" }), real, rng), [3, 7]);
+    const among = redGapsFor(cfg({ kind: "among", candidates: 4 }), real, rng);
+    assert.equal(among.length, 4);
+    assert.ok(among.includes(3) && among.includes(7));
+    assert.ok(among.every((g) => g >= 1 && g <= 11));
+    assert.deepEqual(redGapsFor(cfg({ kind: "none" }), real, rng), []);
+  }
+  // 実際に配ったゲームでも、本物の赤のすき間が候補に入っている
+  const g = newGame([{ id: "p0", name: "P0" }, { id: "p1", name: "P1" }, { id: "p2", name: "P2" }], resolveConfig({ mission: 5 }, 3));
+  const reds = g.players.flatMap((p) => p.wires).filter((w) => w.color === "red");
+  assert.equal(g.redGaps!.length, 3);
+  for (const w of reds) assert.ok(g.redGaps!.includes(Math.floor(w.value)));
 });

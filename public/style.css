@@ -288,3 +288,8 @@ button.mission{cursor:pointer}
   .tile,.tile.sel{transition:none;transform:none}
   .tile.fx-now,.turn-in,.wave.anim path{animation:none !important}
 }
+
+/* 赤の手がかり */
+.redhint{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:6px;font-size:13px;color:var(--ink2)}
+.redhint b{background:var(--red);color:#fff;font-weight:800;padding:1px 7px;border-radius:6px;margin-right:2px}
+.redhint .gap{display:inline-block;padding:0 7px;border-radius:6px;border:1.5px solid var(--red);border-bottom-width:4px;color:var(--tile-ink);font-weight:700;font-variant-numeric:tabular-nums;background:var(--tile-face)}
