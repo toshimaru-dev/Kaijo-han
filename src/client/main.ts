@@ -26,7 +26,7 @@ interface LocalGame {
 const S = {
   playerId: getPlayerId(),
   name: localStorage.getItem("kh.name") ?? "",
-  codeInput: "",
+  codeInput: (new URLSearchParams(location.search).get("code") ?? "").toUpperCase().slice(0, 4),
   localNames: (JSON.parse(localStorage.getItem("kh.localNames") ?? "null") as string[] | null) ?? ["", "", "", "", ""],
   /** ローカルの各席：人 か CPU（強さ） */
   localKinds: (JSON.parse(localStorage.getItem("kh.localKinds") ?? "null") as SeatKind[] | null) ?? ["human", "normal", "normal", "", ""],
@@ -52,6 +52,9 @@ const S = {
   resultKey: "",
   theme: (localStorage.getItem("kh.theme") ?? "os") as "os" | "light" | "dark",
 };
+
+// ポータルの「コードで参加」から来たときは、コードを入れた状態で始める（URL からは消す）
+if (location.search.includes("code=")) history.replaceState(null, "", location.pathname);
 
 const wideMq = window.matchMedia("(min-width: 960px)");
 const isWide = () => wideMq.matches;
@@ -359,6 +362,8 @@ function render() {
       el.scrollTop = m[1];
     }
   }
+  // ホーム・ロビーは modest-ui の画面（幅いっぱい）
+  app.classList.toggle("plain", !g && !blind);
   // ゲーム中の広い画面は2列
   app.classList.toggle("wide", !!g && !ended && !blind && isWide());
   // 通知が固定の操作欄に重ならないよう、操作欄の高さを渡す
@@ -377,123 +382,170 @@ function validateSelection(g: GameView | null) {
   if (S.targets.some((id) => !live.has(id))) S.targets = S.targets.filter((id) => live.has(id));
 }
 
-function homeScreen(): string {
-  const net =
-    S.net === "online" ? "" : S.net === "connecting" ? "サーバーに接続しています…" : "サーバーに接続できません。ローカルモードは使えます";
-  return `<div class="body">
-    <div class="stack hero-avatars">${[0, 1, 2, 3, 4].map((i) => avatar(i)).join("")}</div>
-    <div class="hero"><h1>解除班 オンライン</h1>${waveSvg(0.3)}</div>
-    <p class="sub">2〜5人で声を持ち寄り、仲間のコードの数字を推理して起爆装置を止めよう。</p>
-    <label class="f" for="name">あなたの名前</label>
-    <input class="t" id="name" data-bind="name" maxlength="12" autocomplete="nickname" value="${esc(S.name)}">
-    <div style="height:12px"></div>
-    <button class="primary" data-act="create">部屋を作る</button>
-    <div class="or">または</div>
-    <label class="f" for="code">ルームコード（4文字）</label>
-    <div class="row">
-      <input class="t" id="code" data-bind="codeInput" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="K7QM" style="text-transform:uppercase;letter-spacing:4px" value="${esc(S.codeInput)}">
-      <button class="secondary" style="width:96px;flex:0 0 auto" data-act="join">参加</button>
-    </div>
-    ${S.homeError ? `<p class="err">${esc(S.homeError)}</p>` : ""}
-    ${net ? `<p class="net">${esc(net)}</p>` : ""}
-    <div class="or">1台で遊ぶ（CPU と練習もできます）</div>
-    <div class="custom">
-      ${S.localNames
-        .map((n, i) => {
-          const kind = S.localKinds[i] ?? "";
-          const opt = (v: SeatKind, lab: string) => `<option value="${v}" ${kind === v ? "selected" : ""}>${lab}</option>`;
-          const ph = kind === "" ? "空き" : kind === "human" ? `プレイヤー${i + 1}の名前` : `${CPU_NAMES[i]}（CPU）`;
-          return `<div class="row" style="grid-column:1/-1">
-            <input class="t sm" data-bind="local:${i}" maxlength="12" placeholder="${ph}" aria-label="席${i + 1}の名前" value="${esc(n)}" ${kind === "" ? "disabled" : ""} style="flex:1;min-width:0">
-            <select class="t sm" data-kind="${i}" aria-label="席${i + 1}" style="width:128px;flex:0 0 auto">
-              ${opt("human", "人")}${opt("normal", "CPU ふつう")}${opt("easy", "CPU やさしい")}${opt("", "空き")}
-            </select></div>`;
-        })
-        .join("")}
-    </div>
-    <label class="f">ミッション</label>
-    ${missionPicker(S.localSelection, S.localCleared, true, "lsel", Math.max(2, S.localKinds.filter(Boolean).length))}
-    <div style="height:8px"></div>
-    <button class="secondary" data-act="local-start">ローカルで開始</button>
-    ${howTo()}
-    ${themeHtml()}
+/** ホームとロビー共通の枠（modest-ui）。上にポータルへのパンくずと色の切り替え */
+function shell(current: string, body: string): string {
+  const crumbs = current
+    ? `<li><span>解除班</span></li><li><span aria-current="page">${esc(current)}</span></li>`
+    : `<li><span aria-current="page">解除班</span></li>`;
+  return `<div class="mdst-ui shell">
+    <header class="shell-head">
+      <a class="brand" href="/"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="1" y="1" width="7" height="7" fill="currentColor"/><rect x="10" y="1" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="10" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="10" y="10" width="7" height="7" fill="currentColor"/></svg>ボードゲームポータル</a>
+      <nav class="mdst-breadcrumbs mdst-breadcrumbs--arrow" aria-label="現在地"><ol>${crumbs}</ol></nav>
+      <span class="grow"></span>
+      ${themeHtml()}
+    </header>
+    <main class="shell-main">${body}</main>
   </div>`;
 }
 
 function themeHtml(): string {
-  const b = (v: typeof S.theme, lab: string) => `<button data-act="theme:${v}" aria-pressed="${S.theme === v}">${lab}</button>`;
-  return `<div class="theme" role="group" aria-label="画面の色">色：${b("os", "OS")}${b("light", "ライト")}${b("dark", "ダーク")}</div>`;
+  const b = (v: typeof S.theme, lab: string) =>
+    `<button class="mdst-button mdst-button--sm" data-act="theme:${v}" aria-pressed="${S.theme === v}">${lab}</button>`;
+  return `<div class="theme-switch" role="group" aria-label="画面の色"><span class="lab">色</span>${b("os", "OS")}${b("light", "ライト")}${b("dark", "ダーク")}</div>`;
 }
 
 function howTo(): string {
-  return `<details class="howto"><summary>遊び方</summary>
+  return `<details class="mdst-details mdst-details--section"><summary>遊び方</summary><div class="howto-body">
     <p>全員のコードは配られた時点で小さい順に並んでいます。自分のコードは見えますが、仲間のコードは見えません。</p>
-    <p><b>指して聞く</b>：自分のコードを1本選び、仲間のコードを1本指して「同じ数字？」と聞きます。同じなら2本とも切断。違えば起爆装置が1つ進み、指したコードに正しい番号札がつきます。<b>赤を指すと即爆発</b>。</p>
-    <p><b>ダブル探知</b>（1人1回）：同じ仲間のコードを2本指して聞けます。<b>ソロ切断</b>：ある数字の残りが全部自分の手元にあれば、まとめて切れます。<b>赤を公開</b>：残りが赤だけになったら使えます。</p>
-    <p><b>並び順</b>：コードは小さい順に並んでいて、赤と黄は数字の間（たとえば3と4の間）に入ります。ミッションによっては「赤 3〜4」のように赤の場所や候補が上に出ます。</p>
+    <p><strong>指して聞く</strong>：自分のコードを1本選び、仲間のコードを1本指して「同じ数字？」と聞きます。同じなら2本とも切断。違えば起爆装置が1つ進み、指したコードに正しい番号札がつきます。<strong>赤を指すと即爆発</strong>。</p>
+    <p><strong>ダブル探知</strong>（1人1回）：同じ仲間のコードを2本指して聞けます。<strong>ソロ切断</strong>：ある数字の残りが全部自分の手元にあれば、まとめて切れます。<strong>赤を公開</strong>：残りが赤だけになったら使えます。</p>
+    <p><strong>並び順</strong>：赤と黄は数字の間（たとえば3と4の間）に入ります。ミッションによっては「赤 3〜4」のように赤の場所や候補が上に出ます。</p>
     <p>赤以外のコードを全部切れば成功。自分の数字をそのまま口に出すのは禁止、相談は自由です。</p>
-  </details>`;
+  </div></details>`;
+}
+
+function homeScreen(): string {
+  const net =
+    S.net === "online" ? "" : S.net === "connecting" ? "サーバーに接続しています…" : "サーバーに接続できません。1台で遊ぶことはできます";
+  const seats = S.localNames
+    .map((n, i) => {
+      const kind = S.localKinds[i] ?? "";
+      const opt = (v: SeatKind, lab: string) => `<option value="${v}" ${kind === v ? "selected" : ""}>${lab}</option>`;
+      const ph = kind === "" ? "空き" : kind === "human" ? `プレイヤー${i + 1}の名前` : `${CPU_NAMES[i]}（CPU）`;
+      return `<span class="no">${i + 1}</span>
+        <input data-bind="local:${i}" maxlength="12" placeholder="${ph}" aria-label="席${i + 1}の名前" value="${esc(n)}" ${kind === "" ? "disabled" : ""}>
+        <select data-kind="${i}" aria-label="席${i + 1}の種類">${opt("human", "人")}${opt("normal", "CPU ふつう")}${opt("easy", "CPU やさしい")}${opt("", "空き")}</select>`;
+    })
+    .join("");
+  const players = Math.max(2, S.localKinds.filter(Boolean).length);
+  return shell("", `
+    <section class="kh-hero">
+      <div class="grow page-head">
+        <h1>解除班 オンライン</h1>
+        <p>2〜5人で声を持ち寄り、仲間のコードの数字を推理して起爆装置を止める協力ゲーム。</p>
+      </div>
+      <div class="avatars" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => avatar(i)).join("")}</div>
+    </section>
+
+    <div class="cols">
+      <div class="stack-gap">
+        <section class="mdst-card" aria-labelledby="online-h">
+          <div class="mdst-card__header" id="online-h">オンラインで遊ぶ<span class="grow"></span>${net ? `<span class="mdst-tag mdst-warning">${S.net === "connecting" ? "接続中" : "未接続"}</span>` : `<span class="mdst-tag mdst-success">接続中</span>`}</div>
+          <div class="mdst-card__body">
+            <label for="name">あなたの名前</label>
+            <input id="name" data-bind="name" maxlength="12" autocomplete="nickname" value="${esc(S.name)}" placeholder="例：とし">
+            <button class="mdst-button--solid full" data-act="create">部屋を作る</button>
+            <div class="or">または、コードで参加</div>
+            <div class="field-row">
+              <input id="code" class="code-input" data-bind="codeInput" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="K7QM" aria-label="ルームコード（4文字）" value="${esc(S.codeInput)}">
+              <button data-act="join">参加</button>
+            </div>
+            ${S.homeError ? `<p class="note err" role="alert">${esc(S.homeError)}</p>` : ""}
+            ${net ? `<p class="note">${esc(net)}</p>` : ""}
+          </div>
+        </section>
+        ${howTo()}
+      </div>
+
+      <section class="mdst-card" aria-labelledby="local-h">
+        <div class="mdst-card__header" id="local-h">1台で遊ぶ<span class="grow"></span><span class="note">CPU と練習もできます</span></div>
+        <div class="mdst-card__body">
+          <div class="seats">${seats}</div>
+          <h3 style="margin-top:var(--mdst-space-5)">ミッション</h3>
+          ${missionPicker(S.localSelection, S.localCleared, true, "lsel", players)}
+        </div>
+        <div class="mdst-card__footer actions"><span class="note">${esc(selectionSummary(S.localSelection, players))}</span><span class="grow"></span>
+          <button class="mdst-button--solid" data-act="local-start">${players}人で開始</button></div>
+      </section>
+    </div>`);
 }
 
 function missionPicker(sel: Selection, cleared: number, editable: boolean, prefix: string, players: number): string {
+  const name = `${prefix}-mission`;
+  const card = (act: string, on: boolean, locked: boolean, num: string, title: string, sub: string, tag: string) =>
+    `<label class="mdst-radio-card"><input type="radio" class="mdst-input" name="${name}" ${on ? "checked" : ""} ${!editable || locked ? "disabled" : ""} ${editable && !locked ? `data-act="${act}"` : ""}>
+      <span class="num">${num}</span><span class="txt"><b>${esc(title)}</b><small>${esc(sub)}</small>${tag}</span></label>`;
   const rows = MISSIONS.map((m) => {
     const on = "mission" in sel && sel.mission === m.no;
     const locked = m.no > cleared + 1;
-    const tag = m.no <= cleared ? `<span class="pill">クリア</span>` : locked ? `<span class="pill">未解放</span>` : "";
-    const detail = on ? `<small>${esc(selectionSummary(sel, players))}</small>` : "";
-    const inner = `<span class="no">${m.no}</span><span style="flex:1">${esc(m.name)}${detail}</span>${tag}`;
-    if (!editable || locked) return `<div class="mission ${on ? "on" : ""} ${locked ? "lock" : ""}">${inner}</div>`;
-    return `<button class="mission ${on ? "on" : ""}" data-act="${prefix}:m:${m.no}">${inner}</button>`;
+    const tag = m.no <= cleared ? `<span class="mdst-tag mdst-tag--sm mdst-success">クリア</span>` : locked ? `<span class="mdst-tag mdst-tag--sm mdst-tag--muted">未解放</span>` : "";
+    return card(`${prefix}:m:${m.no}`, on, locked, String(m.no), m.name, m.summary, tag);
   });
   const isCustom = "custom" in sel;
-  const c: CustomSettings = isCustom ? sel.custom : clampCustom({});
-  const customHead = `<span class="no">★</span><span style="flex:1">カスタム設定${isCustom ? `<small>${esc(selectionSummary(sel, players))}</small>` : ""}</span>`;
-  rows.push(
-    editable
-      ? `<button class="mission ${isCustom ? "on" : ""}" data-act="${prefix}:custom">${customHead}</button>`
-      : `<div class="mission ${isCustom ? "on" : ""}">${customHead}</div>`,
-  );
+  rows.push(card(`${prefix}:custom`, isCustom, false, "★", "カスタム設定", "本数やミスの許容を自分で決める", ""));
+  let custom = "";
   if (isCustom && editable) {
+    const c = sel.custom;
     const field = (k: keyof CustomSettings, lab: string, min: number, max: number) =>
-      `<label class="f" style="margin:0">${lab}<input class="t sm" type="number" inputmode="numeric" min="${min}" max="${max}" data-custom="${prefix}:${k}" value="${c[k]}"></label>`;
+      `<label>${lab}<input type="number" inputmode="numeric" min="${min}" max="${max}" data-custom="${prefix}:${k}" value="${c[k]}"></label>`;
     const hintOpts: [number, string][] = [[0, "場所が分かる"], [1, "候補 +1か所"], [2, "候補 +2か所"], [3, "候補 +3か所"], [-1, "なし"]];
-    const hintSel = `<label class="f" style="margin:0;grid-column:1/-1">赤の手がかり<select class="t sm" data-custom="${prefix}:redHint">${hintOpts
-      .map(([v, l]) => `<option value="${v}" ${c.redHint === v ? "selected" : ""}>${l}</option>`)
-      .join("")}</select></label>`;
-    rows.push(`<div class="custom">${field("maxBlue", "青の最大", 6, 12)}${field("red", "赤", 0, 3)}${field("yellow", "黄", 0, 4)}${field("mistakeLimit", "ミス許容", 1, 8)}${hintSel}</div>`);
+    custom = `<fieldset><legend>カスタム設定</legend><div class="custom-fields">
+      ${field("maxBlue", "青の最大", 6, 12)}${field("red", "赤", 0, 3)}${field("yellow", "黄", 0, 4)}${field("mistakeLimit", "ミス許容", 1, 8)}
+      <label class="wide">赤の手がかり<select data-custom="${prefix}:redHint">${hintOpts.map(([v, l]) => `<option value="${v}" ${c.redHint === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    </div></fieldset>`;
   }
-  return rows.join("");
+  return `<div class="missions" role="radiogroup" aria-label="ミッション">${rows.join("")}</div>${custom}`;
 }
 
 function lobbyScreen(r: RoomView): string {
   const host = r.hostId === r.you;
   const n = r.members.length;
-  const members = r.members
-    .map(
-      (m, i) => `<div class="list-row">${avatar(i)}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(m.name)}${m.connected ? "" : ` <span class="pill">接続待ち</span>`}</span>
-      ${m.cpu ? `<span class="pill">CPU・${CPU_LEVEL_LABEL[m.cpu]}</span>` : ""}
-      ${m.id === r.hostId ? `<span class="pill">ホスト</span>` : ""}${m.id === r.you ? `<span class="pill">あなた</span>` : ""}${i >= 5 ? `<span class="pill">観戦</span>` : ""}
-      ${m.cpu && host ? `<button class="link" data-act="rmcpu:${esc(m.id)}" aria-label="${esc(m.name)}を外す" style="min-width:44px">外す</button>` : ""}</div>`,
-    )
+  const tag = (t: string, cls = "") => `<span class="mdst-tag mdst-tag--sm ${cls}">${t}</span>`;
+  const rows = r.members
+    .map((m, i) => {
+      const tags = [
+        m.id === r.hostId ? tag("ホスト", "mdst-tag--solid") : "",
+        m.id === r.you ? tag("あなた") : "",
+        m.cpu ? tag(`CPU・${CPU_LEVEL_LABEL[m.cpu]}`, "mdst-tag--subtle") : "",
+        i >= 5 ? tag("観戦", "mdst-tag--muted") : "",
+        m.connected ? "" : tag("接続待ち", "mdst-warning"),
+      ].join("");
+      const op = m.cpu && host ? `<button class="mdst-button mdst-button--sm mdst-button--borderless" data-act="rmcpu:${esc(m.id)}" aria-label="${esc(m.name)}を外す">外す</button>` : "";
+      return `<tr><td><div class="who">${avatar(i)}<strong>${esc(m.name)}</strong></div></td><td><div class="tags">${tags}</div></td><td style="text-align:end">${op}</td></tr>`;
+    })
     .join("");
+  const waiting = n < 5 ? `<tr class="wait"><td colspan="3">あと${5 - n}人まで参加できます。コードを仲間に伝えてください</td></tr>` : "";
   const startLabel = n < 2 ? "2人以上で開始できます" : `${Math.min(n, 5)}人で開始`;
-  return `<div class="body">
-    <p class="sub" style="margin:0;text-align:center">ルームコード</p>
-    <div class="coderow"><div class="code" aria-label="ルームコード ${esc(r.code.split("").join(" "))}">${esc(r.code)}</div>
-      <button class="secondary" data-act="copy">コードをコピー</button></div>
-    <div class="card" style="padding:4px 14px">${members}
-      ${n < 5 ? `<div class="list-row" style="color:var(--ink2)"><div class="avatar" style="border-style:dashed;opacity:.5"></div><span>参加を待っています…</span></div>` : ""}
-    </div>
-    ${n > 5 ? `<p class="sub" style="margin-top:8px">6人目以降は観戦になります。</p>` : ""}
-    ${host && n < 5 ? `<div class="row" style="margin-top:10px"><button class="secondary" data-act="addcpu:normal">＋ CPU（ふつう）</button><button class="secondary" data-act="addcpu:easy">＋ CPU（やさしい）</button></div>` : ""}
-    <label class="f" style="margin-top:16px">ミッション${host ? "" : "（ホストが選びます）"}</label>
-    ${missionPicker(r.selection, r.cleared, host, "rsel", n)}
-    <div style="height:12px"></div>
-    ${host ? `<button class="primary" data-act="start" aria-disabled="${n < 2}">${startLabel}</button>` : `<p class="sub" style="text-align:center">ホストの開始を待っています</p>`}
-    <div style="text-align:center"><button class="link" data-act="leave">部屋から出る</button></div>
-    ${howTo()}
-    ${themeHtml()}
-  </div>`;
+  return shell("待合室", `
+    <div class="cols">
+      <div class="stack-gap">
+        <section class="mdst-card" aria-labelledby="code-h">
+          <div class="mdst-card__header" id="code-h">ルームコード</div>
+          <div class="mdst-card__body">
+            <div class="room-code"><span class="code" aria-label="ルームコード ${esc(r.code.split("").join(" "))}">${esc(r.code)}</span>
+              <button data-act="copy">コードをコピー</button></div>
+            <p class="note">ポータルの「コードで参加」か、解除班のページでこのコードを入れると参加できます。</p>
+          </div>
+        </section>
+        <section class="mdst-card mdst-card--flush" aria-labelledby="mem-h">
+          <div class="mdst-card__header" id="mem-h">参加者<span class="mdst-badge">${n}</span><span class="grow"></span>
+            ${host && n < 5 ? `<button class="mdst-button mdst-button--sm" data-act="addcpu:normal">＋ CPU ふつう</button><button class="mdst-button mdst-button--sm" data-act="addcpu:easy">＋ CPU やさしい</button>` : ""}</div>
+          <div class="mdst-card__body"><table class="mdst-table members"><thead><tr><th>名前</th><th>役割</th><th></th></tr></thead><tbody>${rows}${waiting}</tbody></table></div>
+        </section>
+        ${n > 5 ? `<p class="note">6人目以降は観戦になります。</p>` : ""}
+        ${howTo()}
+      </div>
+
+      <section class="mdst-card" aria-labelledby="ms-h">
+        <div class="mdst-card__header" id="ms-h">ミッション<span class="grow"></span>${host ? "" : `<span class="note">ホストが選びます</span>`}</div>
+        <div class="mdst-card__body">${missionPicker(r.selection, r.cleared, host, "rsel", n)}</div>
+        <div class="mdst-card__footer actions">
+          <button class="mdst-button--borderless" data-act="leave">部屋から出る</button>
+          <span class="note">${esc(selectionSummary(r.selection, Math.max(2, n)))}</span><span class="grow"></span>
+          ${host ? `<button class="mdst-button--solid" data-act="start" aria-disabled="${n < 2}">${startLabel}</button>` : `<span class="note">ホストの開始を待っています</span>`}
+        </div>
+      </section>
+    </div>`);
 }
 
 // ---------------------------------------------------------------- ゲーム画面の部品

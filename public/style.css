@@ -30,16 +30,19 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",Meiryo,system-ui,sans-serif;-webkit-text-size-adjust:100%}
 #app{max-width:480px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
+/* ホーム・ロビーは modest-ui の画面（幅いっぱい・白地） */
+#app.plain{max-width:none;display:block}
+html:has(#app.plain),html:has(#app.plain) body{background:var(--mdst-color-bg)}
 .body{flex:1;padding:16px 16px 24px}
-h1,h2{margin:0 0 4px}
-h1{font-size:24px;letter-spacing:.04em}
-h2{font-size:20px}
+h1:not(.mdst-ui *),h2:not(.mdst-ui *){margin:0 0 4px}
+h1:not(.mdst-ui *){font-size:24px;letter-spacing:.04em}
+h2:not(.mdst-ui *){font-size:20px}
 .sub{font-size:13px;color:var(--ink2);margin:0 0 16px;line-height:1.6}
 label.f{display:block;font-size:13px;margin:12px 0 6px;color:var(--ink2)}
 input.t,select.t{width:100%;min-height:48px;border-radius:6px;border:1.5px solid var(--line);background:var(--face);color:var(--ink);font:inherit;font-size:16px;padding:0 12px}
 input.t.sm,select.t.sm{min-height:44px;font-size:15px}
 input.t:disabled{opacity:.55}
-button{font:inherit;color:inherit}
+button:not(.mdst-ui *){font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .primary{width:100%;min-height:52px;border-radius:6px;border:none;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:700;cursor:pointer;letter-spacing:.02em}
 .primary[aria-disabled="true"]{background:var(--mute);color:var(--ink2);cursor:default}

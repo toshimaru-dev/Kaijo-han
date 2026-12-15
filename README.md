@@ -18,7 +18,9 @@ npm run dev      # ブラウザ側の監視ビルド＋サーバー
 npm test         # ルールのテスト
 ```
 
-開発サーバーは http://localhost:8788 （保存先 `data/dev-rooms.json`）。
+開発サーバーは http://localhost:8788 （保存先 `data/dev-rooms.json`）。トップ `/` はボードゲームポータル、解除班は `/kaijo-han/`。
+
+ポータルとホーム・待合室の見た目は [modest-ui](https://modest-ui.com/)（npm: `mdst-ui`、MIT）。`npm run build:client` で `public/vendor/` に写して配ります。ゲーム中の卓は `public/style.css` の独自デザインです。
 
 ## CPU プレイヤー
 

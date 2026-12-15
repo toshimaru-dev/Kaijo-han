@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<title>解除班 オンライン</title>
+<script>
+  // 手動のテーマ設定を、描画の前に当てる（ちらつき防止）
+  (function () {
+    var t = localStorage.getItem("kh.theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  })();
+</script>
+<link rel="stylesheet" href="/vendor/mdst-ui/modest-ui.min.css" />
+<link rel="stylesheet" href="/portal.css" />
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<div id="app"></div>
+<div id="live" class="sr" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>

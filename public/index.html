@@ -2,21 +2,160 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="color-scheme" content="light dark" />
-<title>解除班 オンライン</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ボードゲームポータル</title>
 <script>
-  // 手動のテーマ設定を、描画の前に当てる（ちらつき防止）
+  // 手動のテーマ設定を、描画の前に当てる（解除班と同じ設定を使う）
   (function () {
     var t = localStorage.getItem("kh.theme");
     if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
   })();
 </script>
-<link rel="stylesheet" href="/style.css" />
+<link rel="stylesheet" href="/vendor/mdst-ui/modest-ui.min.css" />
+<link rel="stylesheet" href="/portal.css" />
 </head>
-<body>
-<div id="app"></div>
-<div id="live" class="sr" aria-live="polite"></div>
-<script src="/app.js"></script>
+<body class="mdst-ui">
+<div class="shell">
+  <header class="shell-head">
+    <a class="brand" href="/" aria-current="page">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><rect x="1" y="1" width="7" height="7" fill="currentColor"/><rect x="10" y="1" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="10" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="10" y="10" width="7" height="7" fill="currentColor"/></svg>
+      ボードゲームポータル
+    </a>
+    <span class="grow"></span>
+    <div class="theme-switch" role="group" aria-label="画面の色">
+      <span class="lab">色</span>
+      <button class="mdst-button mdst-button--sm" data-theme-set="os">OS</button>
+      <button class="mdst-button mdst-button--sm" data-theme-set="light">ライト</button>
+      <button class="mdst-button mdst-button--sm" data-theme-set="dark">ダーク</button>
+    </div>
+  </header>
+
+  <main class="shell-main">
+    <section class="page-head">
+      <h1>みんなで遊ぶ、ブラウザのボードゲーム</h1>
+      <p>ゲームを選んで部屋を作り、4文字のコードを仲間に伝えるだけ。アプリのインストールも登録もいりません。声はいつもの通話アプリで。</p>
+    </section>
+
+    <section id="games" aria-labelledby="games-title">
+      <h2 class="section-title" id="games-title">ゲーム <small>1本公開中</small></h2>
+      <div class="games">
+        <article class="mdst-card game">
+          <a class="art kh" href="/kaijo-han/" aria-label="解除班 オンラインを開く">
+            <svg viewBox="0 0 320 180" width="100%" height="100%" aria-hidden="true">
+              <rect width="320" height="180" fill="#23272b"/>
+              <rect x="20" y="22" width="280" height="136" rx="10" fill="#2d3338" stroke="#6b6f73" stroke-width="3"/>
+              <path d="M40 90 C 70 60, 90 120, 120 90 S 170 60, 200 90 S 250 120, 280 90" fill="none" stroke="#c4ab82" stroke-width="3"/>
+              <g font-family="ui-monospace,monospace" font-weight="700" font-size="18" text-anchor="middle">
+                <g transform="translate(70 118)"><rect x="-17" y="-2" width="34" height="34" rx="4" fill="#f7edd8"/><rect x="-11" y="25" width="22" height="3" fill="#276ab3"/><text y="22" fill="#23262a">3</text></g>
+                <g transform="translate(114 118)"><rect x="-17" y="-2" width="34" height="34" rx="4" fill="#f7edd8"/><rect x="-11" y="25" width="22" height="3" fill="#276ab3"/><text y="22" fill="#23262a">5</text></g>
+                <g transform="translate(158 118)"><rect x="-17" y="-2" width="34" height="34" rx="4" fill="#51534d"/><circle r="3" cy="15" fill="#6b6f73"/></g>
+                <g transform="translate(202 118)"><rect x="-17" y="-2" width="34" height="34" rx="4" fill="#f7edd8"/><rect x="-11" y="25" width="22" height="5" fill="#aa303d"/><text y="22" fill="#681923" font-size="15">赤</text></g>
+                <g transform="translate(246 118)"><rect x="-17" y="-2" width="34" height="34" rx="4" fill="#f7edd8"/><rect x="-11" y="24" width="22" height="2" fill="#c48c12"/><rect x="-11" y="28" width="22" height="2" fill="#c48c12"/><text y="22" fill="#493100" font-size="15">黄</text></g>
+              </g>
+            </svg>
+          </a>
+          <div class="mdst-card__body">
+            <h3>解除班 オンライン</h3>
+            <p class="muted">仲間のコードの数字を推理して、起爆装置を止める協力ゲーム。自分の数字は口に出せません。</p>
+            <div class="tags">
+              <span class="mdst-tag">協力</span>
+              <span class="mdst-tag">推理</span>
+              <span class="mdst-tag mdst-tag--subtle">2〜5人</span>
+              <span class="mdst-tag mdst-tag--subtle">15〜30分</span>
+              <span class="mdst-tag mdst-tag--subtle">CPU と練習可</span>
+            </div>
+          </div>
+          <div class="mdst-card__footer">
+            <span class="mdst-badge mdst-success mdst-badge--dot" aria-hidden="true"></span>
+            <span class="note">遊べます</span>
+            <span class="grow"></span>
+            <a class="mdst-button mdst-button--solid" href="/kaijo-han/">遊ぶ</a>
+          </div>
+        </article>
+
+        <article class="mdst-card game soon" aria-label="準備中のゲーム">
+          <div class="art" aria-hidden="true"><span class="mdst-tag mdst-tag--muted">準備中</span></div>
+          <div class="mdst-card__body">
+            <h3>次のゲーム</h3>
+            <p class="muted">ただいま準備中です。</p>
+            <div class="mdst-skeleton mdst-skeleton--text" style="width: 70%"></div>
+            <div class="mdst-skeleton mdst-skeleton--text" style="width: 45%"></div>
+          </div>
+          <div class="mdst-card__footer">
+            <span class="note">近日公開</span>
+            <span class="grow"></span>
+            <a class="mdst-button" role="link" aria-disabled="true">遊ぶ</a>
+          </div>
+        </article>
+
+        <article class="mdst-card game soon" aria-label="準備中のゲーム">
+          <div class="art" aria-hidden="true"><span class="mdst-tag mdst-tag--muted">準備中</span></div>
+          <div class="mdst-card__body">
+            <h3>次のゲーム</h3>
+            <p class="muted">ただいま準備中です。</p>
+            <div class="mdst-skeleton mdst-skeleton--text" style="width: 60%"></div>
+            <div class="mdst-skeleton mdst-skeleton--text" style="width: 50%"></div>
+          </div>
+          <div class="mdst-card__footer">
+            <span class="note">近日公開</span>
+            <span class="grow"></span>
+            <a class="mdst-button" role="link" aria-disabled="true">遊ぶ</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <div class="cols">
+      <section aria-labelledby="join-title">
+        <h2 class="section-title" id="join-title">コードで参加</h2>
+        <form class="mdst-card join-card" id="join" action="/kaijo-han/" method="get">
+          <div class="mdst-card__body">
+            <label>仲間から聞いた4文字のコード（解除班）
+              <input class="code-input" name="code" maxlength="4" minlength="4" required autocomplete="off" autocapitalize="characters" placeholder="K7QM" pattern="[A-Za-z0-9]{4}">
+            </label>
+            <button class="mdst-button--solid" type="submit">参加する</button>
+          </div>
+        </form>
+      </section>
+
+      <section aria-labelledby="how-title">
+        <h2 class="section-title" id="how-title">はじめての方へ</h2>
+        <ol class="steps3">
+          <li><b>ゲームを選ぶ</b><span>上の一覧から「遊ぶ」を押します。</span></li>
+          <li><b>部屋を作る</b><span>名前を入れて部屋を作ると、4文字のコードが出ます。</span></li>
+          <li><b>コードを伝える</b><span>仲間が「コードで参加」に入れたら、そろって開始。</span></li>
+        </ol>
+      </section>
+    </div>
+
+    <footer class="foot">
+      <span>PC・タブレット向け（スマホでも遊べます）</span>
+      <span>UI：<a href="https://modest-ui.com/">modest-ui</a>（<a href="/vendor/mdst-ui/LICENSE.txt">MIT</a>）</span>
+    </footer>
+  </main>
+</div>
+<script>
+  // 色の切り替え（OS／ライト／ダーク）
+  (function () {
+    var root = document.documentElement;
+    var btns = document.querySelectorAll("[data-theme-set]");
+    function sync() {
+      var cur = root.dataset.theme || "os";
+      btns.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.themeSet === cur)); });
+    }
+    btns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        var v = b.dataset.themeSet;
+        if (v === "os") { delete root.dataset.theme; localStorage.removeItem("kh.theme"); }
+        else { root.dataset.theme = v; localStorage.setItem("kh.theme", v); }
+        sync();
+      });
+    });
+    sync();
+    // コードは大文字にそろえる
+    var code = document.querySelector("#join input[name=code]");
+    code.addEventListener("input", function () { code.value = code.value.toUpperCase(); });
+  })();
+</script>
 </body>
 </html>

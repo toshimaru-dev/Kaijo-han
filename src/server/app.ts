@@ -12,9 +12,13 @@ const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".svg": "image/svg+xml",
   ".css": "text/css; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".map": "application/json",
 };
+
+/** ポータルから入るゲームのフォルダ */
+const GAME_DIRS = new Set(["/kaijo-han"]);
 
 // public/ 配下のファイルだけを返す（ディレクトリ外への ../ は拒否）
 async function serveStatic(url: string) {
@@ -98,6 +102,14 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     if (req.url === "/healthz") {
       res.writeHead(200, { "content-type": "text/plain" });
       res.end("ok");
+      return;
+    }
+    // ゲームのフォルダは末尾の / をつけた URL にそろえる（相対パスと共有リンクのため）
+    const path = (req.url ?? "/").split("?")[0];
+    if (GAME_DIRS.has(path)) {
+      const q = (req.url ?? "").slice(path.length);
+      res.writeHead(301, { location: `${path}/${q}` });
+      res.end();
       return;
     }
     const served = await serveStatic(req.url ?? "/");
